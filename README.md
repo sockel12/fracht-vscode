@@ -27,7 +27,9 @@ where it shows fracht's own output and can be stopped and run again:
 | New Package                        | `fracht new <name> [--lib]` in a folder you pick, then offers to open it |
 | Init Package in Folder             | `fracht init` in the workspace folder                                    |
 
-Compiler and clang-tidy messages of these tasks go to the Problems view.
+Compiler and clang-tidy messages of these tasks go to the Problems view (in
+VS Code 1.102 or newer; in older ones, the tests found the Problems view empty on
+Linux).
 `publish` and `yank` are not offered: they act on a registry and cannot be undone.
 
 The task type `fracht` is available in `tasks.json`; **Build** is a build task
