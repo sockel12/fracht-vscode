@@ -24,6 +24,12 @@ suite('a real fracht', () => {
     );
   });
 
+  test('run builds and runs the program, found by fracht metadata', async () => {
+    const exitCode: unknown = await vscode.commands.executeCommand('fracht.run');
+    console.log(`fracht run exit code: ${String(exitCode)}`);
+    assert.equal(exitCode, 0);
+  });
+
   test('a build puts the compiler warning and error into the Problems view', async () => {
     const main = path.join(root(), 'src', 'main.cpp');
     writeFileSync(main, 'int unused(int x) { return 0; }\n\nint main() {\n  return y;\n}\n');

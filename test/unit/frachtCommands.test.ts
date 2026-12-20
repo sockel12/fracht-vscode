@@ -5,7 +5,10 @@ import {
   backgroundCompdbArgs,
   checkPackageName,
   messageSteps,
+  metadataArgs,
   newArgs,
+  runArgs,
+  testBuildStep,
   readTaskDefinition,
   TASK_COMMANDS,
   taskArgs,
@@ -148,4 +151,36 @@ describe('readTaskDefinition', () => {
       assert.equal(readTaskDefinition(definition), undefined);
     });
   }
+});
+
+test('run: the selection, then --bin, and the arguments after --', () => {
+  assert.deepEqual(taskArgs('run', RELEASE_ARM, runArgs('zip', ['a.zip', '--', '-x'])), [
+    'run',
+    '--release',
+    '--target',
+    'aarch64-linux-gnu',
+    '--bin',
+    'zip',
+    '--',
+    'a.zip',
+    '--',
+    '-x',
+  ]);
+  assert.deepEqual(runArgs('hello', []), ['--bin', 'hello']);
+  assert.deepEqual(readTaskDefinition({ type: 'fracht', command: 'run', args: ['--bin', 'zip'] }), {
+    command: 'run',
+    args: ['--bin', 'zip'],
+  });
+});
+
+test('metadata takes the profile and the target', () => {
+  assert.deepEqual(metadataArgs({ profile: 'dev' }), ['metadata']);
+  assert.deepEqual(metadataArgs(RELEASE_ARM), ['metadata', '--release', '--target', 'aarch64-linux-gnu']);
+});
+
+test('one test program is built with JSON messages', () => {
+  assert.deepEqual(testBuildStep({ profile: 'release' }, 'unit'), {
+    args: ['test', '--no-run', '--message-format', 'json', '--release', '--test', 'unit'],
+    messages: { kind: 'build', source: 'fracht test' },
+  });
 });

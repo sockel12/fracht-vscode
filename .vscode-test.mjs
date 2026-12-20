@@ -7,6 +7,7 @@ import { delimiter, join } from 'node:path';
 
 const require = createRequire(import.meta.url);
 const { writeFakeFracht, writeLauncherFor } = require('./out/test/fake-fracht/launcher.js');
+const { writeStandIn } = require('./out/test/stand-in-debugger/write.js');
 
 // Files of the tests go under FRACHT_TEST_SCRATCH if set. The VS Code profiles of the runs are
 // fresh ones in .vscode-test/profiles, apart from the developer's own: VS Code puts a socket into
@@ -49,6 +50,13 @@ function workspace(name) {
   return copy;
 }
 
+// Stand-ins for the three debugger extensions, under their ids; see test/stand-in-debugger.
+const standIns = [
+  ['vadimcn.vscode-lldb', 'lldb'],
+  ['ms-vscode.cpptools', 'cppdbg'],
+  ['llvm-vs-code-extensions.lldb-dap', 'lldb-dap'],
+].map(([id, type]) => writeStandIn(join(scratch, 'stand-ins'), id, type));
+
 function environment(name) {
   return {
     PATH: `${pathDirectory}${delimiter}${process.env.PATH ?? ''}`,
@@ -57,6 +65,7 @@ function environment(name) {
     FRACHT_TEST_WORKSPACE: join(scratch, `${name}-workspace`),
     FRACHT_TEST_REAL: process.env.FRACHT_TEST_FRACHT ? '1' : '',
     FAKE_FRACHT_CALLS: join(scratch, `${name}-calls.jsonl`),
+    FRACHT_TEST_DEBUG_SESSIONS: join(scratch, `${name}-debug-sessions.jsonl`),
   };
 }
 
@@ -70,8 +79,9 @@ const configurations = [
     ...common,
     label: 'clean',
     files: 'out/test/integration/**/*.test.js',
+    extensionDevelopmentPath: [import.meta.dirname, ...standIns],
     workspaceFolder: workspace('clean'),
-    env: environment('clean'),
+    env: { ...environment('clean'), FRACHT_TEST_DEBUGGERS: 'stand-ins' },
     launchArgs: profile('clean', join(profiles, 'clean-extensions')),
   },
 ];
@@ -86,7 +96,7 @@ if (version === 'stable') {
     installExtensions: ['tamasfe.even-better-toml'],
     workspaceFolder: workspace('even-better-toml'),
     launchArgs: profile('even-better-toml', undefined),
-    env: { ...environment('even-better-toml'), FRACHT_TEST_EVEN_BETTER_TOML: '1' },
+    env: { ...environment('even-better-toml'), FRACHT_TEST_EVEN_BETTER_TOML: '1', FRACHT_TEST_DEBUGGERS: 'none' },
   });
 }
 
@@ -103,6 +113,27 @@ if (process.env.FRACHT_TEST_FRACHT) {
     env: environment('real'),
     launchArgs: profile('real', join(profiles, 'real-extensions')),
   });
+}
+
+// With a real fracht and FRACHT_TEST_REAL_DEBUGGERS (such as `codelldb,cpptools`), a run per
+// debugger, with the extensions in .vscode-test/debugger-extensions/<debugger>/.
+if (process.env.FRACHT_TEST_FRACHT && process.env.FRACHT_TEST_REAL_DEBUGGERS) {
+  for (const name of process.env.FRACHT_TEST_REAL_DEBUGGERS.split(',')) {
+    const packages = join(scratch, `debug-${name}`);
+    mkdirSync(packages, { recursive: true });
+    execFileSync(process.env.FRACHT_TEST_FRACHT, ['new', 'hello', '--vcs', 'none'], {
+      cwd: packages,
+      stdio: 'inherit',
+    });
+    configurations.push({
+      ...common,
+      label: `real-${name}`,
+      files: 'out/test/real-debugger/**/*.test.js',
+      workspaceFolder: join(packages, 'hello'),
+      env: { ...environment(`real-${name}`), FRACHT_TEST_DEBUGGER: name },
+      launchArgs: profile(`real-${name}`, join(import.meta.dirname, '.vscode-test', 'debugger-extensions', name)),
+    });
+  }
 }
 
 export default defineConfig(configurations);

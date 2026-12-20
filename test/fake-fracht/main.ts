@@ -12,8 +12,10 @@
 // compiler stand-in, writes both process ids to build/fake-slow.json and waits to be stopped.
 // `compdb` writes build/compile_commands.json, or fails while the manifest has the line
 // `fail-compdb = true`; `clean` forgets the earlier runs (and leaves build/ to the other tests); `new` creates a package directory.
+// `metadata` describes src/main.cpp, src/bin/*.cpp and tests/ as fracht would, or fails while the
+// manifest has the line `fail-metadata = true`; `run` prints what it would run.
 import { spawn } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 
 const version = process.env.FAKE_FRACHT_VERSION ?? '0.4.0';
@@ -295,6 +297,71 @@ function compdb(cwd: string): number {
   return 0;
 }
 
+function optionValue(args: readonly string[], option: string): string | undefined {
+  const index = args.indexOf(option);
+  return index < 0 ? undefined : args[index + 1];
+}
+
+function sourcesIn(directory: string): string[] {
+  return existsSync(directory)
+    ? readdirSync(directory)
+        .filter((file) => file.endsWith('.cpp'))
+        .sort()
+    : [];
+}
+
+function metadata(cwd: string, args: readonly string[]): number {
+  const manifest = readFileSync(path.join(cwd, 'Fracht.toml'), 'utf8');
+  if (manifest.includes('fail-metadata = true')) {
+    process.stderr.write(`error: ${path.join(cwd, 'Fracht.toml')}: TOML parse error at line 1, column 1\n`);
+    return 1;
+  }
+  const name = /^name = "([^"]+)"/m.exec(manifest)?.[1] ?? path.basename(cwd);
+  const profile = args.includes('--release') ? 'release' : 'dev';
+  const target = optionValue(args, '--target');
+  const output = path.join(cwd, 'build', ...(target === undefined ? [] : ['target', target]), profile);
+  const bin = (file: string): string => path.join(output, 'bin', file);
+  const programs = [
+    ...(existsSync(path.join(cwd, 'src', 'main.cpp')) ? [{ name, path: bin(name), sources: ['src/main.cpp'] }] : []),
+    ...sourcesIn(path.join(cwd, 'src', 'bin')).map((file) => {
+      const program = file.slice(0, -'.cpp'.length);
+      return { name: program, path: bin(program), sources: [`src/bin/${file}`] };
+    }),
+  ];
+  const testSources = sourcesIn(path.join(cwd, 'tests'));
+  const tests =
+    testSources.length === 0
+      ? []
+      : [
+          {
+            name,
+            path: bin(`${name}-tests`),
+            sources: testSources.map((file) => `tests/${file}`),
+            googletest: manifest.includes('googletest'),
+          },
+        ];
+  process.stdout.write(
+    `${JSON.stringify(
+      {
+        format: 1,
+        fracht: version,
+        package: { name, version: '0.1.0', directory: cwd, manifest: path.join(cwd, 'Fracht.toml') },
+        build: {
+          profile,
+          ...(target === undefined ? {} : { target }),
+          directory: output,
+          'compile-commands': path.join(cwd, 'build', 'compile_commands.json'),
+        },
+        programs,
+        tests,
+      },
+      null,
+      2,
+    )}\n`,
+  );
+  return 0;
+}
+
 function run(args: readonly string[]): number {
   const cwd = process.cwd();
   const calls = process.env.FAKE_FRACHT_CALLS;
@@ -314,6 +381,14 @@ function run(args: readonly string[]): number {
       return 0;
     case 'compdb':
       return compdb(cwd);
+    case 'metadata':
+      return metadata(cwd, args);
+    case 'run': {
+      const separator = args.indexOf('--');
+      const programArgs = separator < 0 ? [] : args.slice(separator + 1);
+      process.stdout.write(`fake run of ${optionValue(args, '--bin') ?? '?'} with ${JSON.stringify(programArgs)}\n`);
+      return 0;
+    }
     case 'new': {
       const directory = path.join(cwd, args[1] ?? 'package');
       if (existsSync(directory)) {
