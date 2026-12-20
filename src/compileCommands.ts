@@ -74,10 +74,10 @@ export class CompileCommands implements vscode.Disposable {
     return { runs: this.runs, failures: new Map(this.failures) };
   }
 
-  get enabled(): boolean {
+  private enabledFor(directory: string): boolean {
     return (
       vscode.workspace.isTrusted &&
-      vscode.workspace.getConfiguration('fracht').get<unknown>(SETTING) !== false &&
+      vscode.workspace.getConfiguration('fracht', vscode.Uri.file(directory)).get<unknown>(SETTING) !== false &&
       this.program() !== undefined
     );
   }
@@ -115,14 +115,14 @@ export class CompileCommands implements vscode.Disposable {
   }
 
   private request(directory: string): void {
-    if (this.enabled) {
+    if (this.enabledFor(directory)) {
       this.scheduler.request(directory);
     }
   }
 
   private async refresh(directory: string): Promise<void> {
     const program = this.program();
-    if (program === undefined || !this.enabled) {
+    if (program === undefined || !this.enabledFor(directory)) {
       return;
     }
     const command = { program, args: backgroundCompdbArgs(this.selections.get(directory)) };
