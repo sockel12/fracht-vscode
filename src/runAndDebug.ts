@@ -8,6 +8,7 @@ import {
   DEBUGGER_INFO,
   DEBUGGERS,
   foreignTargetMessage,
+  needsGdbMessage,
   noDebuggerMessage,
   readDebuggerSetting,
   readFrachtLaunch,
@@ -407,6 +408,9 @@ export class RunAndDebug implements vscode.Disposable, vscode.DebugConfiguration
         return undefined;
       case 'not-installed':
         this.notifier.show(error(debuggerMissingMessage(choice.wanted), ['show-debuggers', 'open-debugger-setting']));
+        return undefined;
+      case 'needs-gdb':
+        this.notifier.show(error(needsGdbMessage(), ['show-debuggers', 'open-debugger-setting']));
         return undefined;
     }
   }

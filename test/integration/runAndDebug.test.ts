@@ -1,12 +1,14 @@
 import * as assert from 'node:assert/strict';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { isExecutableFile } from '../../src/process';
 import {
   calls,
   frachtApi,
   openFixture,
   root,
+  SCRATCH,
   waitFor,
   waitForCall,
   waitForSnapshot,
@@ -32,6 +34,25 @@ function sessions(): Record<string, unknown>[] {
 async function nextSession(before: number): Promise<Record<string, unknown>> {
   const session = await waitFor('a debug session of the stand-in', () => sessions()[before]);
   return Object.fromEntries(Object.entries(session).filter(([key]) => !key.startsWith('__')));
+}
+
+// The extension looks for gdb in the PATH of the extension host, which it shares with the tests.
+async function withGdb<T>(present: boolean, body: () => Thenable<T>): Promise<T> {
+  const saved = process.env.PATH ?? '';
+  const directories = saved.split(path.delimiter).filter((d) => !isExecutableFile(path.join(d, 'gdb')));
+  if (present) {
+    const fake = path.join(SCRATCH, 'gdb');
+    mkdirSync(fake, { recursive: true });
+    writeFileSync(path.join(fake, 'gdb'), '#!/bin/sh\nexit 1\n');
+    chmodSync(path.join(fake, 'gdb'), 0o755);
+    directories.unshift(fake);
+  }
+  process.env.PATH = directories.join(path.delimiter);
+  try {
+    return await body();
+  } finally {
+    process.env.PATH = saved;
+  }
 }
 
 async function setDebugger(value: string | undefined): Promise<void> {
@@ -185,7 +206,7 @@ suite('debug', () => {
     await setDebugger('cpptools');
     const before = sessions().length;
     const callsBefore = calls().length;
-    assert.equal(await vscode.commands.executeCommand('fracht.debug', 'hello', true), true);
+    assert.equal(await withGdb(true, () => vscode.commands.executeCommand('fracht.debug', 'hello', true)), true);
     const session = await nextSession(before);
     assert.equal(session.type, 'cppdbg');
     assert.equal(session.program, program('hello-tests'));
@@ -195,6 +216,24 @@ suite('debug', () => {
       calls()
         .slice(callsBefore)
         .some((c) => c.args.join(' ') === 'test --no-run --message-format json --test hello'),
+    );
+  });
+
+  test('C/C++ on Linux without gdb in PATH says so and builds nothing', async function () {
+    if (process.platform === 'darwin') {
+      this.skip();
+    }
+    await setDebugger('cpptools');
+    const messages = await ready();
+    const before = calls().length;
+    assert.equal(await withGdb(false, () => vscode.commands.executeCommand('fracht.debug', 'hello')), false);
+    assert.deepEqual(await messagesSince(messages), [
+      'C/C++ (ms-vscode.cpptools) debugs with gdb on Linux, and no program named gdb is in PATH. Install gdb, or install CodeLLDB or LLDB DAP and set fracht.debug.debugger to auto.',
+    ]);
+    assert.ok(
+      !calls()
+        .slice(before)
+        .some((c) => c.args[0] === 'build'),
     );
   });
 

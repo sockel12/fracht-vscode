@@ -10,7 +10,10 @@ suite('language server', () => {
     const snapshot = await waitForSnapshot(api, 'the server runs', (s) => s.server === 'running');
     assert.equal(snapshot.fracht?.kind, 'ready');
     assert.equal(snapshot.fracht.source, 'path');
-    assert.ok(!snapshot.messages.some((message) => message.includes('is in PATH')), JSON.stringify(snapshot.messages));
+    assert.ok(
+      !snapshot.messages.some((message) => message.includes('no program named fracht')),
+      JSON.stringify(snapshot.messages),
+    );
   });
 
   test('Fracht.toml gets the language fracht-toml and the diagnostics of fracht', async () => {

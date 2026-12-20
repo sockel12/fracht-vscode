@@ -7,6 +7,7 @@ import {
   DEBUGGERS,
   DEBUGGER_SEARCH,
   debugConfiguration,
+  needsGdbMessage,
   noDebuggerMessage,
   readDebuggerSetting,
   readFrachtLaunch,
@@ -30,10 +31,17 @@ describe('chooseDebugger', () => {
     const both = new Set<Debugger>(['cpptools', 'lldb-dap']);
     assert.deepEqual(chooseDebugger('auto', both, 'linux', true), { kind: 'chosen', debugger: 'cpptools' });
     assert.deepEqual(chooseDebugger('auto', both, 'linux', false), { kind: 'chosen', debugger: 'lldb-dap' });
-    assert.deepEqual(chooseDebugger('auto', new Set<Debugger>(['cpptools']), 'linux', false), {
-      kind: 'chosen',
-      debugger: 'cpptools',
-    });
+  });
+
+  test('on Linux, C/C++ alone without gdb cannot debug, chosen or not', () => {
+    const cpptools = new Set<Debugger>(['cpptools']);
+    assert.deepEqual(chooseDebugger('auto', cpptools, 'linux', false), { kind: 'needs-gdb' });
+    assert.deepEqual(chooseDebugger('cpptools', ALL, 'linux', false), { kind: 'needs-gdb' });
+    assert.deepEqual(chooseDebugger('cpptools', ALL, 'darwin', false), { kind: 'chosen', debugger: 'cpptools' });
+    assert.match(
+      needsGdbMessage(),
+      /C\/C\+\+ \(ms-vscode\.cpptools\) debugs with gdb on Linux, and no program named gdb is in PATH\./,
+    );
   });
 
   test('none installed', () => {

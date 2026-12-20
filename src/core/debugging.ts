@@ -36,7 +36,8 @@ export function readDebuggerSetting(value: unknown): DebuggerSetting {
 export type DebuggerChoice =
   | { readonly kind: 'chosen'; readonly debugger: Debugger }
   | { readonly kind: 'none-installed' }
-  | { readonly kind: 'not-installed'; readonly wanted: Debugger };
+  | { readonly kind: 'not-installed'; readonly wanted: Debugger }
+  | { readonly kind: 'needs-gdb' };
 
 export function chooseDebugger(
   setting: DebuggerSetting,
@@ -44,13 +45,16 @@ export function chooseDebugger(
   platform: Platform,
   hasGdb: boolean,
 ): DebuggerChoice {
+  // fracht's configuration names no gdb, so C/C++ takes the one in PATH and fails without it.
+  const usable = (candidate: Debugger): boolean => candidate !== 'cpptools' || platform === 'darwin' || hasGdb;
+  const chosen = (candidate: Debugger): DebuggerChoice =>
+    usable(candidate) ? { kind: 'chosen', debugger: candidate } : { kind: 'needs-gdb' };
   if (setting !== 'auto') {
-    return installed.has(setting) ? { kind: 'chosen', debugger: setting } : { kind: 'not-installed', wanted: setting };
+    return installed.has(setting) ? chosen(setting) : { kind: 'not-installed', wanted: setting };
   }
-  const usable = (candidate: Debugger): boolean =>
-    installed.has(candidate) && (candidate !== 'cpptools' || platform === 'darwin' || hasGdb);
-  const found = autoOrder(platform).find(usable) ?? autoOrder(platform).find((candidate) => installed.has(candidate));
-  return found === undefined ? { kind: 'none-installed' } : { kind: 'chosen', debugger: found };
+  const order = autoOrder(platform).filter((candidate) => installed.has(candidate));
+  const found = order.find(usable) ?? order[0];
+  return found === undefined ? { kind: 'none-installed' } : chosen(found);
 }
 
 export interface DebugLaunch {
@@ -206,6 +210,10 @@ export function noDebuggerMessage(): string {
 export function debuggerMissingMessage(wanted: Debugger): string {
   const info = DEBUGGER_INFO[wanted];
   return `The setting fracht.debug.debugger asks for ${info.title} (${info.extension}), which is not installed. Install it, or set fracht.debug.debugger to auto to use another debugger.`;
+}
+
+export function needsGdbMessage(): string {
+  return `${DEBUGGER_INFO.cpptools.title} (${DEBUGGER_INFO.cpptools.extension}) debugs with gdb on Linux, and no program named gdb is in PATH. Install gdb, or install CodeLLDB or LLDB DAP and set fracht.debug.debugger to auto.`;
 }
 
 export function foreignTargetMessage(target: string): string {
