@@ -1,0 +1,52 @@
+Running main() from gmock_main.cc
+[0;33mNote: Google Test filter = Small/Parity.IsEven/1:Sizes/*.AtLeastOne:Arithmetic.*-Arithmetic.Multiplies
+[m[0;32m[==========] [mRunning 5 tests from 5 test cases.
+[0;32m[----------] [mGlobal test environment set-up.
+[0;32m[----------] [m1 test from Arithmetic
+[0;32m[ RUN      ] [mArithmetic.Adds
+/home/you/cxx98/tests/sample_test.cpp:25: Failure
+Value of: sum == 5
+  Actual: false
+Expected: true
+/home/you/cxx98/tests/sample_test.cpp:26: Failure
+Expected equality of these values:
+  5
+  sum
+    Which is: 4
+two and two
+[0;31m[  FAILED  ] [mArithmetic.Adds (0 ms)
+[0;32m[----------] [m1 test from Arithmetic (0 ms total)
+
+[0;32m[----------] [m1 test from Sizes/0, where TypeParam = char
+[0;32m[ RUN      ] [mSizes/0.AtLeastOne
+[0;32m[       OK ] [mSizes/0.AtLeastOne (0 ms)
+[0;32m[----------] [m1 test from Sizes/0 (0 ms total)
+
+[0;32m[----------] [m1 test from Sizes/1, where TypeParam = int
+[0;32m[ RUN      ] [mSizes/1.AtLeastOne
+[0;32m[       OK ] [mSizes/1.AtLeastOne (0 ms)
+[0;32m[----------] [m1 test from Sizes/1 (0 ms total)
+
+[0;32m[----------] [m1 test from Sizes/2, where TypeParam = long
+[0;32m[ RUN      ] [mSizes/2.AtLeastOne
+[0;32m[       OK ] [mSizes/2.AtLeastOne (0 ms)
+[0;32m[----------] [m1 test from Sizes/2 (0 ms total)
+
+[0;32m[----------] [m1 test from Small/Parity
+[0;32m[ RUN      ] [mSmall/Parity.IsEven/1
+/home/you/cxx98/tests/sample_test.cpp:46: Failure
+Expected equality of these values:
+  0
+  GetParam() % 2
+    Which is: 1
+[0;31m[  FAILED  ] [mSmall/Parity.IsEven/1, where GetParam() = 3 (0 ms)
+[0;32m[----------] [m1 test from Small/Parity (0 ms total)
+
+[0;32m[----------] [mGlobal test environment tear-down
+[0;32m[==========] [m5 tests from 5 test cases ran. (1 ms total)
+[0;32m[  PASSED  ] [m3 tests.
+[0;31m[  FAILED  ] [m2 tests, listed below:
+[0;31m[  FAILED  ] [mArithmetic.Adds
+[0;31m[  FAILED  ] [mSmall/Parity.IsEven/1, where GetParam() = 3
+
+ 2 FAILED TESTS

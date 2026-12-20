@@ -13,9 +13,19 @@
 // `compdb` writes build/compile_commands.json, or fails while the manifest has the line
 // `fail-compdb = true` or, with `--locked`, while Fracht.lock has a line `# stale`; `clean` forgets the earlier runs (and leaves build/ to the other tests); `new` creates a package directory.
 // `metadata` describes src/main.cpp, src/bin/*.cpp and tests/ as fracht would, or fails while the
-// manifest has the line `fail-metadata = true`; `run` prints what it would run.
+// manifest has the line `fail-metadata = true`; `run` prints what it would run. A `test --no-run`
+// that succeeds writes the test programs that `metadata` names (see writeTestPrograms).
 import { spawn } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import * as path from 'node:path';
 
 const version = process.env.FAKE_FRACHT_VERSION ?? '0.4.0';
@@ -209,12 +219,17 @@ function sampleProgress(name: string, directory: string): string {
   return text.replaceAll(SAMPLE_DIRECTORY, directory);
 }
 
-function chosenSamples(cwd: string, command: string, fallback: readonly string[]): readonly string[] {
+function chosenOptions(cwd: string): unknown {
   const file = path.join(cwd, 'fake-fracht.json');
-  if (!existsSync(file)) {
-    return fallback;
-  }
-  const chosen = field(JSON.parse(readFileSync(file, 'utf8')), command);
+  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined;
+}
+
+function shellWord(word: string): string {
+  return `'${word.replaceAll("'", `'\\''`)}'`;
+}
+
+function chosenSamples(cwd: string, command: string, fallback: readonly string[]): readonly string[] {
+  const chosen = field(chosenOptions(cwd), command);
   return Array.isArray(chosen) && chosen.every((name) => typeof name === 'string') ? chosen : fallback;
 }
 
@@ -282,7 +297,11 @@ function build(cwd: string, args: readonly string[]): number {
     command,
     command === 'test' ? fallback.test : command === 'tidy' ? fallback.tidy : fallback.build,
   );
-  return replay(cwd, command, samples, json);
+  const exitCode = replay(cwd, command, samples, json);
+  if (command === 'test' && exitCode === 0) {
+    writeTestPrograms(cwd, args);
+  }
+  return exitCode;
 }
 
 function compdb(cwd: string, args: readonly string[]): number {
@@ -317,12 +336,15 @@ function sourcesIn(directory: string): string[] {
     : [];
 }
 
-function metadata(cwd: string, args: readonly string[]): number {
+interface TestProgram {
+  readonly name: string;
+  readonly path: string;
+  readonly sources: readonly string[];
+  readonly googletest: boolean;
+}
+
+function describe(cwd: string, args: readonly string[]): { metadata: object; tests: TestProgram[] } {
   const manifest = readFileSync(path.join(cwd, 'Fracht.toml'), 'utf8');
-  if (manifest.includes('fail-metadata = true')) {
-    process.stderr.write(`error: ${path.join(cwd, 'Fracht.toml')}: TOML parse error at line 1, column 1\n`);
-    return 1;
-  }
   const name = /^name = "([^"]+)"/m.exec(manifest)?.[1] ?? path.basename(cwd);
   const profile = args.includes('--release') ? 'release' : 'dev';
   const target = optionValue(args, '--target');
@@ -347,26 +369,55 @@ function metadata(cwd: string, args: readonly string[]): number {
             googletest: manifest.includes('googletest'),
           },
         ];
-  process.stdout.write(
-    `${JSON.stringify(
-      {
-        format: 1,
-        fracht: version,
-        package: { name, version: '0.1.0', directory: cwd, manifest: path.join(cwd, 'Fracht.toml') },
-        build: {
-          profile,
-          ...(target === undefined ? {} : { target }),
-          directory: output,
-          'compile-commands': path.join(cwd, 'build', 'compile_commands.json'),
-        },
-        programs,
-        tests,
+  return {
+    metadata: {
+      format: 1,
+      fracht: version,
+      package: { name, version: '0.1.0', directory: cwd, manifest: path.join(cwd, 'Fracht.toml') },
+      build: {
+        profile,
+        ...(target === undefined ? {} : { target }),
+        directory: output,
+        'compile-commands': path.join(cwd, 'build', 'compile_commands.json'),
       },
-      null,
-      2,
-    )}\n`,
-  );
+      programs,
+      tests,
+    },
+    tests,
+  };
+}
+
+function metadata(cwd: string, args: readonly string[]): number {
+  const manifest = readFileSync(path.join(cwd, 'Fracht.toml'), 'utf8');
+  if (manifest.includes('fail-metadata = true')) {
+    process.stderr.write(`error: ${path.join(cwd, 'Fracht.toml')}: TOML parse error at line 1, column 1\n`);
+    return 1;
+  }
+  process.stdout.write(`${JSON.stringify(describe(cwd, args).metadata, null, 2)}\n`);
   return 0;
+}
+
+// A program for another machine: an ELF header that no system executes.
+const FOREIGN_PROGRAM = Buffer.concat([Buffer.from([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1]), Buffer.alloc(57)]);
+
+// What `test --no-run` builds: a googletest program is the fake of googletest.ts; another one
+// prints a line and exits with `plain-exit-code` of fake-fracht.json (default 0). With
+// `--target`, each is a program this machine cannot execute.
+function writeTestPrograms(cwd: string, args: readonly string[]): void {
+  const exitCode = field(chosenOptions(cwd), 'plain-exit-code');
+  for (const test of describe(cwd, args).tests) {
+    mkdirSync(path.dirname(test.path), { recursive: true });
+    if (args.includes('--target')) {
+      writeFileSync(test.path, FOREIGN_PROGRAM);
+      chmodSync(test.path, 0o755);
+      continue;
+    }
+    const body = test.googletest
+      ? `ELECTRON_RUN_AS_NODE=1 exec ${shellWord(process.execPath)} ${shellWord(path.join(__dirname, 'googletest.js'))} "$0" "$@"`
+      : `echo "fake test program ${test.name}: checked"\nexit ${typeof exitCode === 'number' ? String(exitCode) : '0'}`;
+    writeFileSync(test.path, `#!/bin/sh\n${body}\n`);
+    chmodSync(test.path, 0o755);
+  }
 }
 
 function run(args: readonly string[]): number {
