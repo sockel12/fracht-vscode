@@ -54,7 +54,12 @@ checkout into a container, downloads VS Code and the debugger extensions there, 
 runs the integration tests with the fake fracht, then with the given one and the
 debuggers. With `lldb-dap` the container gets `--security-opt seccomp=unconfined`:
 lldb turns off address space randomization for the program, which Docker's default
-profile refuses.
+profile refuses. It prints one line per debugger and scenario at the end.
+
+The workflow `real-debuggers.yml` runs it every week on x86_64, for Ubuntu 24.04
+and 26.04, and on pull requests that change the trial or the debugging code. The
+known CodeLLDB crash on the variables of a googletest test counts as expected on
+Linux; the test fails once it no longer crashes.
 
 Workspace trust cannot be tested this way: VS Code trusts every workspace when
 it runs tests. Try it by hand in a folder outside any folder you trust.
