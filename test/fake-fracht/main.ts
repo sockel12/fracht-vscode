@@ -11,7 +11,7 @@
 // per command, such as { "build": ["warning", "template-error"] }, and the sample `slow` starts a
 // compiler stand-in, writes both process ids to build/fake-slow.json and waits to be stopped.
 // `compdb` writes build/compile_commands.json, or fails while the manifest has the line
-// `fail-compdb = true`; `clean` forgets the earlier runs (and leaves build/ to the other tests); `new` creates a package directory.
+// `fail-compdb = true` or, with `--locked`, while Fracht.lock has a line `# stale`; `clean` forgets the earlier runs (and leaves build/ to the other tests); `new` creates a package directory.
 // `metadata` describes src/main.cpp, src/bin/*.cpp and tests/ as fracht would, or fails while the
 // manifest has the line `fail-metadata = true`; `run` prints what it would run.
 import { spawn } from 'node:child_process';
@@ -285,10 +285,17 @@ function build(cwd: string, args: readonly string[]): number {
   return replay(cwd, command, samples, json);
 }
 
-function compdb(cwd: string): number {
+function compdb(cwd: string, args: readonly string[]): number {
   const manifest = path.join(cwd, 'Fracht.toml');
   if (readFileSync(manifest, 'utf8').includes('fail-compdb = true')) {
     process.stderr.write(`error: ${manifest}: TOML parse error at line 1, column 1\n`);
+    return 1;
+  }
+  const lock = path.join(cwd, 'Fracht.lock');
+  if (args.includes('--locked') && existsSync(lock) && readFileSync(lock, 'utf8').includes('# stale')) {
+    process.stderr.write(
+      'error: Fracht.lock is out of date and `--locked` forbids changing it\n  run without `--locked` to update it\n',
+    );
     return 1;
   }
   mkdirSync(path.join(cwd, 'build'), { recursive: true });
@@ -380,7 +387,7 @@ function run(args: readonly string[]): number {
       process.stderr.write(`     Removed ${path.join(cwd, 'build')}\n`);
       return 0;
     case 'compdb':
-      return compdb(cwd);
+      return compdb(cwd, args);
     case 'metadata':
       return metadata(cwd, args);
     case 'run': {

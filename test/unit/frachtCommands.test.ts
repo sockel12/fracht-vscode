@@ -90,14 +90,19 @@ test('testBuildArgs keeps the options of fracht test, not the filter and not wha
 });
 
 test('the background refresh never uses the network', () => {
-  assert.deepEqual(backgroundCompdbArgs({ profile: 'dev' }), ['compdb', '--offline']);
-  assert.deepEqual(backgroundCompdbArgs(RELEASE_ARM), [
+  assert.deepEqual(backgroundCompdbArgs({ profile: 'dev' }, false), ['compdb', '--offline']);
+  assert.deepEqual(backgroundCompdbArgs(RELEASE_ARM, false), [
     'compdb',
     '--release',
     '--target',
     'aarch64-linux-gnu',
     '--offline',
   ]);
+});
+
+test('the background refresh leaves an existing Fracht.lock as it is', () => {
+  assert.deepEqual(backgroundCompdbArgs({ profile: 'dev' }, true), ['compdb', '--offline', '--locked']);
+  assert.deepEqual(taskArgs('compdb', { profile: 'dev' }), ['compdb'], 'Write Compile Commands may change it');
 });
 
 test('add takes name@requirement and --dev', () => {

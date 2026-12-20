@@ -125,7 +125,8 @@ export class CompileCommands implements vscode.Disposable {
     if (program === undefined || !this.enabledFor(directory)) {
       return;
     }
-    const command = { program, args: backgroundCompdbArgs(this.selections.get(directory)) };
+    const lockfileExists = existsSync(path.join(directory, 'Fracht.lock'));
+    const command = { program, args: backgroundCompdbArgs(this.selections.get(directory), lockfileExists) };
     this.runs++;
     this.log.info(`Refreshing compile_commands.json in ${directory}: ${describeCommand(command)}`);
     const result = await runCommand(command, TIMEOUT_MILLISECONDS, directory);

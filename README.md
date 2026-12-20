@@ -159,8 +159,10 @@ when the workspace has several; click it to change them.
 The extension keeps `build/compile_commands.json` current: when a source or
 header file of a package is created, deleted or renamed, or its `Fracht.toml`
 changes, it runs `fracht compdb --offline` in the background with the selected
-profile and target, and once for a package that has no such file yet. It never
-downloads anything for this: a dependency that is not on the machine yet makes the
+profile and target, and once for a package that has no such file yet. With a
+`Fracht.lock` in the package, it adds `--locked` and never changes that file; if
+the lock would have to change, the refresh fails quietly, and the next build
+brings both up to date. It never downloads anything for this: a dependency that is not on the machine yet makes the
 refresh fail until you build. A failure shows as a warning on the status bar entry,
 without a pop-up; the details are in the output channel `fracht`.
 

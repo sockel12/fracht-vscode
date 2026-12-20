@@ -182,8 +182,11 @@ export function metadataArgs(selection: Selection): string[] {
 
 // What the background refresh of compile_commands.json runs. --offline: nobody asked for it, so it
 // must not download anything; a dependency that is not on the machine yet makes it fail quietly.
-export function backgroundCompdbArgs(selection: Selection): string[] {
-  return ['compdb', ...selectionArgs('compdb', selection), '--offline'];
+// --locked, when there is a Fracht.lock: the refresh runs while the user edits the manifest, and
+// offline it would lock what the cached index knows, which can be older than what a build locks.
+// A package without one gets its first Fracht.lock this way.
+export function backgroundCompdbArgs(selection: Selection, lockfileExists: boolean): string[] {
+  return ['compdb', ...selectionArgs('compdb', selection), '--offline', ...(lockfileExists ? ['--locked'] : [])];
 }
 
 const PACKAGE_NAME = /^[a-z][a-z0-9_-]{0,63}$/;
