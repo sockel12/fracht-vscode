@@ -14,12 +14,13 @@ import { packageOf } from './core/packages';
 import { readMetadataResult } from './core/programs';
 import {
   cannotRunMessage,
+  describeExit,
   exitedNormally,
   failedOutsideTestsMessage,
   interruptedMessage,
   isForeignProgram,
   programFailedMessage,
-  SHELL_CANNOT_EXECUTE,
+  ranThroughShell,
   stoppedBuildMessage,
   testBuildFailedMessage,
   UNTRUSTED_TESTS,
@@ -31,7 +32,7 @@ import { runCommand } from './process';
 import { chooseInstalledDebugger, currentPlatform } from './runAndDebug';
 import type { SelectionStore } from './selectionStore';
 import { executeAndWait, type FrachtTasks } from './tasks';
-import { listTests, readAndRemove, scratchFile, startTestProgram, type ProgramEnd } from './testPrograms';
+import { fileStart, listTests, readAndRemove, scratchFile, startTestProgram, type ProgramEnd } from './testPrograms';
 
 const METADATA_TIMEOUT_MILLISECONDS = 30_000;
 const RELOAD_DELAY_MILLISECONDS = 300;
@@ -825,8 +826,8 @@ export class TestExplorer implements vscode.Disposable {
       const foreign = isForeignProgram(end.code, end.errno, existsSync(run.test.path));
       return cannotRunMessage(run.test.path, end.message, foreign ? run.target : undefined);
     }
-    if (end.exit.code === SHELL_CANNOT_EXECUTE && run.target !== undefined) {
-      return cannotRunMessage(run.test.path, `it exited with code ${String(SHELL_CANNOT_EXECUTE)}`, run.target);
+    if (run.target !== undefined && ranThroughShell(end.exit.code, fileStart(run.test.path))) {
+      return cannotRunMessage(run.test.path, describeExit(end.exit), run.target);
     }
     return undefined;
   }

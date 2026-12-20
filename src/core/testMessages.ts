@@ -36,14 +36,26 @@ export function cannotRunMessage(file: string, reason: string, target: string | 
 
 // fracht's rule for a program it cannot start: not found while the file is there means a loader
 // that is missing; ENOEXEC and, on macOS, EBADARCH (86) a program for another processor or system.
-// Where posix_spawn hands such a file to /bin/sh, as on macOS, the shell exits with 126.
 // Older versions of Node report ENOEXEC (8 on Linux and macOS) without its code, and all of them
 // EBADARCH (86) so.
 export function isForeignProgram(code: string | undefined, errno: number | undefined, fileExists: boolean): boolean {
   return code === 'ENOEXEC' || errno === -8 || errno === -86 || (code === 'ENOENT' && fileExists);
 }
 
-export const SHELL_CANNOT_EXECUTE = 126;
+const BINARY_MAGICS = [
+  [0x7f, 0x45, 0x4c, 0x46],
+  [0xcf, 0xfa, 0xed, 0xfe],
+  [0xce, 0xfa, 0xed, 0xfe],
+  [0xca, 0xfe, 0xba, 0xbe],
+  [0x4d, 0x5a],
+];
+
+// A program file the system refused is handed to /bin/sh: by posix_spawn on macOS, which then
+// exits with 126, and by execvp of glibc, after which the shell fails to read it as a script.
+export function ranThroughShell(exitCode: number | null, start: Uint8Array): boolean {
+  const binary = BINARY_MAGICS.some((magic) => magic.every((byte, index) => start[index] === byte));
+  return binary && (exitCode === 2 || exitCode === 126 || exitCode === 127);
+}
 
 export function interruptedMessage(exit: Exit): string {
   return `The test program ended while this test ran: ${describeExit(exit)}.`;

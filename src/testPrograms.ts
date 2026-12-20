@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, readSync, rmSync } from 'node:fs';
 import * as path from 'node:path';
 import { parseListJson, parseListText, type TestList } from './core/googletestList';
 import { LineBuffer } from './core/terminalOutput';
@@ -8,7 +8,7 @@ import {
   describeExit,
   isForeignProgram,
   listFailedMessage,
-  SHELL_CANNOT_EXECUTE,
+  ranThroughShell,
   type Exit,
 } from './core/testMessages';
 import { runCommand, startGroup, stopGroup } from './process';
@@ -39,6 +39,21 @@ export function readAndRemove(file: string): string | undefined {
   }
 }
 
+export function fileStart(file: string): Uint8Array {
+  const start = new Uint8Array(4);
+  try {
+    const descriptor = openSync(file, 'r');
+    try {
+      readSync(descriptor, start, 0, start.length, 0);
+    } finally {
+      closeSync(descriptor);
+    }
+  } catch {
+    // An unreadable file has no magic.
+  }
+  return start;
+}
+
 // Asks a built googletest program for its tests, in the directory its tests run in.
 export async function listTests(
   file: string,
@@ -57,10 +72,10 @@ export async function listTests(
     const foreign = isForeignProgram(result.code, result.errno, existsSync(file));
     return { ok: false, message: cannotRunMessage(file, result.message, foreign ? target : undefined) };
   }
-  if (result.exitCode === SHELL_CANNOT_EXECUTE && target !== undefined) {
+  if (target !== undefined && ranThroughShell(result.exitCode, fileStart(file))) {
     return {
       ok: false,
-      message: cannotRunMessage(file, describeExit({ code: result.exitCode, signal: null }), target),
+      message: cannotRunMessage(file, describeExit({ code: result.exitCode, signal: result.signal }), target),
     };
   }
   if (result.exitCode !== 0) {

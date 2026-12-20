@@ -1,5 +1,5 @@
 import * as assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { testId, type TestNode } from '../../src/core/testNodes';
@@ -343,11 +343,14 @@ suite('test explorer', () => {
   });
 
   test('a package that appears gets its tests; one without googletest passes or fails by its exit code; it goes again', async () => {
+    // Moved in whole, as a checkout or a copy brings it.
+    const staged = path.join(root(), '..', 'extra-staged');
     const extra = path.join(root(), 'extra');
-    mkdirSync(path.join(extra, 'tests'), { recursive: true });
-    mkdirSync(path.join(extra, 'src'), { recursive: true });
-    writeFileSync(path.join(extra, 'tests', 'check.cpp'), 'int main() { return 0; }\n');
-    writeFileSync(path.join(extra, 'Fracht.toml'), '[package]\nname = "extra"\nversion = "0.1.0"\n');
+    mkdirSync(path.join(staged, 'tests'), { recursive: true });
+    mkdirSync(path.join(staged, 'src'), { recursive: true });
+    writeFileSync(path.join(staged, 'tests', 'check.cpp'), 'int main() { return 0; }\n');
+    writeFileSync(path.join(staged, 'Fracht.toml'), '[package]\nname = "extra"\nversion = "0.1.0"\n');
+    renameSync(staged, extra);
     const node: TestNode = { kind: 'program', directory: extra, program: 'extra' };
     try {
       const item = await waitFor('the package extra', () => find(tests.tree(), node));

@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { isInside, MANIFEST, packageDirectories, packageOf } from './core/packages';
@@ -17,14 +18,20 @@ export class PackageIndex implements vscode.Disposable {
 
   constructor(private readonly log: vscode.LogOutputChannel) {
     const watcher = vscode.workspace.createFileSystemWatcher(`**/${MANIFEST}`);
-    // A folder that is deleted as a whole may be reported alone, without the manifest in it.
-    const deletions = vscode.workspace.createFileSystemWatcher('**/*', true, true, false);
+    // A folder that is moved in or deleted as a whole may be reported alone, without the
+    // manifest in it.
+    const folders = vscode.workspace.createFileSystemWatcher('**/*', false, true, false);
     this.disposables.push(
       this.changed,
       this.manifestChanged,
       watcher,
-      deletions,
-      deletions.onDidDelete((uri) => {
+      folders,
+      folders.onDidCreate((uri) => {
+        if (existsSync(path.join(uri.fsPath, MANIFEST))) {
+          void this.scan();
+        }
+      }),
+      folders.onDidDelete((uri) => {
         if (this.directories.some((directory) => directory === uri.fsPath || isInside(uri.fsPath, directory))) {
           void this.scan();
         }

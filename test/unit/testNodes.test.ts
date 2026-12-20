@@ -8,6 +8,7 @@ import {
   exitedNormally,
   interruptedMessage,
   isForeignProgram,
+  ranThroughShell,
 } from '../../src/core/testMessages';
 
 const DIRECTORY = '/home/you/app';
@@ -94,6 +95,11 @@ test('exits and fracht words for a program that cannot run here', () => {
   assert.equal(isForeignProgram('ENOEXEC', -8, true), true);
   assert.equal(isForeignProgram(undefined, -86, true), true);
   assert.equal(isForeignProgram('ENOENT', -2, false), false);
+  const elf = new Uint8Array([0x7f, 0x45, 0x4c, 0x46]);
+  assert.equal(ranThroughShell(127, elf), true);
+  assert.equal(ranThroughShell(126, new Uint8Array([0xcf, 0xfa, 0xed, 0xfe])), true);
+  assert.equal(ranThroughShell(1, elf), false);
+  assert.equal(ranThroughShell(127, new TextEncoder().encode('#!/b')), false);
   assert.equal(
     cannotRunMessage('/b/app-tests', 'spawn ENOEXEC', 'aarch64-linux-gnu'),
     'cannot run /b/app-tests: spawn ENOEXEC\n  it was built for aarch64-linux-gnu and cannot run on this machine; copy it to a machine of that target and run it there',
