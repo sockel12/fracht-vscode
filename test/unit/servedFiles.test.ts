@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import * as path from 'node:path';
 import { describe, test } from 'node:test';
-import { frachtHome, servedFilePatterns, type FilePattern } from '../../src/core/servedFiles';
+import { frachtHome, isServedFile, servedFilePatterns, type FilePattern } from '../../src/core/servedFiles';
 
 describe('frachtHome', () => {
   test('FRACHT_HOME wins', () => {
@@ -49,6 +49,7 @@ describe('servedFilePatterns', () => {
   for (const [file, expected] of cases) {
     test(`${file} is ${expected ? '' : 'not '}served`, () => {
       assert.equal(served(patterns, file), expected);
+      assert.equal(isServedFile(file, '/srv/fracht home'), expected, 'isServedFile agrees');
     });
   }
 
