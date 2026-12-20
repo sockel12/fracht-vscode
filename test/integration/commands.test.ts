@@ -61,16 +61,6 @@ suite('commands and tasks', () => {
       const all = vscode.languages
         .getDiagnostics()
         .map(([uri, list]) => `${uri.fsPath}: ${list.map((d) => d.message).join(' | ')}`);
-      const logs: string[] = [];
-      const walk = (dir: string): void => {
-        for (const entry of require('node:fs').readdirSync(dir, { withFileTypes: true })) {
-          const full = path.join(dir, entry.name);
-          if (entry.isDirectory()) walk(full);
-          else if (entry.name.endsWith('.log')) logs.push(`== ${full}\n${readFileSync(full, 'utf8').split('\n').filter((l) => /task|matcher|pattern|error|warn/i.test(l)).join('\n')}`);
-        }
-      };
-      walk(path.join(__dirname, '../../../.vscode-test/profiles/clean/logs'));
-      console.log(`DEBUGLOGS\n${logs.join('\n')}`);
       throw new Error(`${String(error)}; all problems: ${all.join('; ')}`);
     });
     const summary = problems

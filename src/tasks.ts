@@ -108,7 +108,6 @@ export class FrachtTasks implements vscode.TaskProvider {
     }
     task.presentationOptions = {
       reveal: vscode.TaskRevealKind.Always,
-      clear: true,
       panel: vscode.TaskPanelKind.Dedicated,
     };
     return task;
