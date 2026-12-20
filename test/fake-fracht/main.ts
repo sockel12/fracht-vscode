@@ -8,7 +8,7 @@
 // tables and keys as document symbols. `build` and `test` print compiler messages about
 // src/main.cpp and fail; `compdb` writes build/compile_commands.json, or fails while the
 // manifest has the line `fail-compdb = true`; `new` creates a package directory.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 
 const version = process.env.FAKE_FRACHT_VERSION ?? '0.4.0';
@@ -173,13 +173,15 @@ function serve(): void {
   process.stdin.on('end', () => process.exit(0));
 }
 
+// Absolute paths, as fracht gives the compiler absolute paths of the package's sources.
 function compilerMessages(cwd: string): string {
-  const main = path.join(cwd, 'src', 'main.cpp');
+  const source = readdirSync(path.join(cwd, 'src')).sort()[0] ?? 'main.cpp';
+  const main = path.join(cwd, 'src', source);
   return [
     `${main}:3:10: error: use of undeclared identifier 'y'`,
     '    3 |   return y;',
     '      |          ^',
-    `src/main.cpp:1:11: warning: unused parameter 'x' [-Wunused-parameter]`,
+    `${main}:1:11: warning: unused parameter 'x' [-Wunused-parameter]`,
     `${main}:5:6: note: candidate function`,
     '',
   ].join('\n');
