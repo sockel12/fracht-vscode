@@ -1,9 +1,15 @@
 {
   "name": "fracht",
   "displayName": "fracht",
-  "description": "Language support for fracht, the package manager and build tool for C++: diagnostics, completion and hover in Fracht.toml and fracht's configuration files.",
+  "description": "fracht, the package manager and build tool for C++, in VS Code: build, test, run and debug packages, their tests in the Testing view, problems from the compiler and clang-tidy, and a language server for Fracht.toml.",
   "version": "0.1.0",
   "publisher": "sockel12",
+  "preview": true,
+  "icon": "images/icon.png",
+  "galleryBanner": {
+    "color": "#1b1f24",
+    "theme": "dark"
+  },
   "license": "MIT OR Apache-2.0",
   "repository": {
     "type": "git",
@@ -16,12 +22,17 @@
   "categories": [
     "Programming Languages",
     "Linters",
+    "Debuggers",
     "Testing"
   ],
   "keywords": [
     "fracht",
     "c++",
+    "cpp",
+    "build tool",
     "package manager",
+    "clang-tidy",
+    "language server",
     "toml"
   ],
   "engines": {
