@@ -209,8 +209,6 @@ function run(args: readonly string[]): number {
       process.stdout.write(`   Compiling ${path.basename(cwd)}\n`);
       process.stderr.write(compilerMessages(cwd));
       process.stderr.write('error: 1 step failed\n');
-      // VS Code before 1.147 can drop problems of a task that exits within moments of printing them.
-      setTimeout(() => undefined, 1000);
       return 1;
     case 'compdb':
       return compdb(cwd);

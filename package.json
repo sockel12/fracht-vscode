@@ -351,7 +351,7 @@
         "source": "fracht",
         "fileLocation": [
           "autoDetect",
-          "${cwd}"
+          "${workspaceFolder}"
         ],
         "pattern": "$fracht-compiler"
       }
