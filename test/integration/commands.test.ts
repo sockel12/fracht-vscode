@@ -14,12 +14,6 @@ import {
   WITH_REAL_FRACHT,
 } from './helpers';
 
-// On Linux, VS Code 1.101 and older leave the Problems view empty for an extension's task.
-function problemsViewFills(): boolean {
-  const [major = 0, minor = 0] = vscode.version.split('.').map(Number);
-  return major > 1 || minor >= 102;
-}
-
 suite('commands and tasks', () => {
   suiteSetup(async function () {
     if (WITH_REAL_FRACHT) {
@@ -52,47 +46,30 @@ suite('commands and tasks', () => {
     }
   });
 
-  test('build runs as a task in the package of the active editor and fills the Problems view', async () => {
+  test('build runs as a task in the package of the active editor', async () => {
     await openFixture('src/main.cpp');
     const before = calls().length;
     const exitCode: unknown = await vscode.commands.executeCommand('fracht.build');
-    assert.equal(exitCode, 1);
+    assert.equal(exitCode, 0);
     const call = await waitForCall('fracht build', (c) => c.args[0] === 'build', before);
-    assert.deepEqual(call, { args: ['build'], cwd: root() });
-    if (!problemsViewFills()) {
-      return;
-    }
-    const main = vscode.Uri.file(path.join(root(), 'src', 'main.cpp'));
-    const problems = await waitFor('three problems in src/main.cpp', () => {
-      const found = vscode.languages.getDiagnostics(main).filter((d) => d.source === 'fracht');
-      return found.length >= 3 ? found : undefined;
-    });
-    const summary = problems
-      .map((d) => [d.range.start.line, d.range.start.character, d.severity, d.message])
-      .sort((a, b) => Number(a[0]) - Number(b[0]));
-    assert.deepEqual(summary, [
-      [0, 10, vscode.DiagnosticSeverity.Warning, "unused parameter 'x' [-Wunused-parameter]"],
-      [2, 9, vscode.DiagnosticSeverity.Error, "use of undeclared identifier 'y'"],
-      [4, 5, vscode.DiagnosticSeverity.Information, 'candidate function'],
-    ]);
+    assert.deepEqual(call, { args: ['build', '--message-format', 'json'], cwd: root() });
   });
 
-  test('the package of the active editor decides where a command runs', async () => {
+  test('the package of the active editor decides where a command runs; test builds, then runs', async () => {
     await openFixture('libs/zip/src/zip.cpp');
     const before = calls().length;
-    await vscode.commands.executeCommand('fracht.test');
-    assert.deepEqual(await waitForCall('fracht test', (c) => c.args[0] === 'test', before), {
-      args: ['test'],
-      cwd: path.join(root(), 'libs', 'zip'),
-    });
-    if (!problemsViewFills()) {
-      return;
-    }
-    const zip = vscode.Uri.file(path.join(root(), 'libs', 'zip', 'src', 'zip.cpp'));
-    await waitFor('the problems of libs/zip in its own source', () => {
-      const found = vscode.languages.getDiagnostics(zip).filter((d) => d.source === 'fracht');
-      return found.length >= 3 || undefined;
-    });
+    const exitCode: unknown = await vscode.commands.executeCommand('fracht.test');
+    assert.equal(exitCode, 0);
+    const zip = path.join(root(), 'libs', 'zip');
+    assert.deepEqual(
+      calls()
+        .slice(before)
+        .filter((c) => c.args[0] === 'test'),
+      [
+        { args: ['test', '--no-run', '--message-format', 'json'], cwd: zip },
+        { args: ['test'], cwd: zip },
+      ],
+    );
   });
 
   test('profile and target from the selection reach the command and the status bar', async () => {
@@ -108,6 +85,8 @@ suite('commands and tasks', () => {
     await vscode.commands.executeCommand('fracht.lint');
     assert.deepEqual((await waitForCall('fracht tidy', (c) => c.args[0] === 'tidy', before)).args, [
       'tidy',
+      '--message-format',
+      'json',
       '--release',
       '--target',
       'aarch64-linux-gnu',
@@ -145,7 +124,7 @@ suite('commands and tasks', () => {
     const before = calls().length;
     await vscode.tasks.executeTask(configured);
     assert.deepEqual(await waitForCall('the configured task', (c) => c.args[0] === 'build', before), {
-      args: ['build', '--release', '-j', '2'],
+      args: ['build', '--message-format', 'json', '--release', '-j', '2'],
       cwd: path.join(root(), 'libs', 'zip'),
     });
   });

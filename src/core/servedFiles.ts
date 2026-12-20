@@ -29,3 +29,14 @@ export function servedFilePatterns(home: string | undefined): readonly FilePatte
   }
   return [...anywhere, { base: home, pattern: 'config.toml' }, { base: home, pattern: 'credentials.toml' }];
 }
+
+// Whether a file is one of servedFilePatterns.
+export function isServedFile(file: string, home: string | undefined): boolean {
+  const name = path.basename(file);
+  const directory = path.dirname(file);
+  return (
+    name === 'Fracht.toml' ||
+    (name === 'config.toml' && path.basename(directory) === '.fracht') ||
+    ((name === 'config.toml' || name === 'credentials.toml') && home !== undefined && directory === home)
+  );
+}
