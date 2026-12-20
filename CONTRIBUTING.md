@@ -23,8 +23,9 @@ picks the VS Code version (default `stable`; CI also runs the oldest one that
 `engines.vscode` allows). They use a fake fracht from `test/fake-fracht/`; set
 `FRACHT_TEST_FRACHT` to the path of a real fracht 0.4.0 or newer to run the
 language server tests against it, and to add a run in `test/real/` that creates
-a package with `fracht new`, builds it with a warning and an error, and checks
-the Problems view and `compile_commands.json`. Each run works on a copy of
+a package with `fracht new`, builds and lints it, and checks the Problems view and
+`compile_commands.json` (the lint test skips visibly without clang-tidy in
+`CLANG_TIDY` or `PATH`). Each run works on a copy of
 `test/fixtures/workspace` in its own scratch directory. On Linux, run them under
 `xvfb-run`.
 
@@ -37,18 +38,19 @@ first in `PATH`; _Extension with the fracht in PATH_ uses yours.
 
 ## Layout
 
-| Path                | What                                                                                                                                                                                                                         |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/core/`         | Pure logic, no `vscode` and no input or output (ESLint enforces it). Unit-tested.                                                                                                                                            |
-| `src/process.ts`    | Running a program and looking at files, in plain Node.                                                                                                                                                                       |
-| `src/*.ts`          | The shell: wires the core to VS Code. `FrachtExtension` owns everything that lives on.                                                                                                                                       |
-| `syntaxes/`         | The TOML grammar for fracht's files.                                                                                                                                                                                         |
-| `package.json`      | Also the problem pattern `fracht-compiler`; a unit test keeps it equal to `src/core/compilerMessages.ts`.                                                                                                                    |
-| `test/unit/`        | `node:test` tests of the core.                                                                                                                                                                                               |
-| `test/integration/` | Mocha tests inside VS Code, one or more per feature.                                                                                                                                                                         |
-| `test/fake-fracht/` | The fake fracht: answers `--version`, serves a minimal language server over stdio, prints compiler messages for `build` and `test`, writes `compile_commands.json` for `compdb`, and logs every call to `FAKE_FRACHT_CALLS`. |
-| `test/real/`        | Tests against a real fracht, run only when `FRACHT_TEST_FRACHT` is set.                                                                                                                                                      |
-| `scripts/`          | Build, third-party notice, fake fracht for F5.                                                                                                                                                                               |
+| Path                        | What                                                                                                                                                                                                                                                            |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/core/`                 | Pure logic, no `vscode` and no input or output (ESLint enforces it). Unit-tested.                                                                                                                                                                               |
+| `src/process.ts`            | Running a program and looking at files, in plain Node.                                                                                                                                                                                                          |
+| `src/*.ts`                  | The shell: wires the core to VS Code. `FrachtExtension` owns everything that lives on.                                                                                                                                                                          |
+| `syntaxes/`                 | The TOML grammar for fracht's files.                                                                                                                                                                                                                            |
+| `package.json`              | Also the problem pattern `fracht-compiler`; a unit test keeps it equal to `src/core/compilerMessages.ts`.                                                                                                                                                       |
+| `test/unit/`                | `node:test` tests of the core.                                                                                                                                                                                                                                  |
+| `test/integration/`         | Mocha tests inside VS Code, one or more per feature.                                                                                                                                                                                                            |
+| `test/fake-fracht/`         | The fake fracht: answers `--version`, serves a minimal language server over stdio, replays the JSON messages of a real fracht for `build`, `test --no-run` and `tidy`, writes `compile_commands.json` for `compdb`, and logs every call to `FAKE_FRACHT_CALLS`. |
+| `test/fake-fracht/samples/` | What fracht 0.4.0 printed with `--message-format json`, for the unit tests and the fake. `node scripts/message-samples.mjs <fracht> [<g++>]` writes them again.                                                                                                 |
+| `test/real/`                | Tests against a real fracht, run only when `FRACHT_TEST_FRACHT` is set.                                                                                                                                                                                         |
+| `scripts/`                  | Build, third-party notice, fake fracht for F5, message samples.                                                                                                                                                                                                 |
 
 ## Rules
 

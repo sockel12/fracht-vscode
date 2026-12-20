@@ -27,9 +27,6 @@ where it shows fracht's own output and can be stopped and run again:
 | New Package                        | `fracht new <name> [--lib]` in a folder you pick, then offers to open it |
 | Init Package in Folder             | `fracht init` in the workspace folder                                    |
 
-Compiler and clang-tidy messages of these tasks go to the Problems view (in
-VS Code 1.102 or newer; in older ones, the tests found the Problems view empty on
-Linux).
 `publish` and `yank` are not offered: they act on a registry and cannot be undone.
 
 The task type `fracht` is available in `tasks.json`; **Build** is a build task
@@ -42,15 +39,43 @@ and **Test** a test task, so the usual shortcuts run them:
   "args": ["-j", "4"],
   "profile": "release",
   "target": "aarch64-linux-gnu",
-  "package": "libs/zip",
-  "problemMatcher": ["$fracht"]
+  "package": "libs/zip"
 }
 ```
 
 Only `command` is required. `profile` and `target` default to the ones selected
 for the package, and `package` to the package of the active editor. The arguments
-go to fracht as they are, never through a shell. The problem matcher `$fracht`
-can be used by your own tasks too.
+go to fracht as they are, never through a shell. A `build`, `test` or `tidy` task
+from `tasks.json` fills the Problems view as below; leave out `problemMatcher`
+there: a matcher reads the terminal as well, and each problem then appears twice.
+
+For tasks of your own that run fracht without JSON messages, the problem matcher
+`$fracht` reads compiler and clang-tidy messages from the terminal (on Linux,
+VS Code 1.101 and older left the Problems view empty with it in our tests).
+
+### Problems
+
+**Build**, **Test** and **Lint** run fracht with `--message-format json` and put
+what it reports into the Problems view: each error and warning of the compiler
+or clang-tidy at its place, with the warning flag or the check as its code, and
+its notes as related locations. The terminal shows what fracht would show there
+itself, with the words `error`, `warning` and `note` in color.
+
+- After each build the list is the complete one for the package, including the
+  warnings of files that were not compiled again; a fixed warning goes away.
+- **Test** builds the tests with `fracht test --no-run` first, and runs them with
+  `fracht test` when that succeeded, both in one task.
+- Lint findings (source `clang-tidy`) and build problems (`fracht build`,
+  `fracht test`) are kept apart: a build leaves the lint findings alone, and the
+  other way round.
+- A build that you stop adds what it reported so far and removes nothing; the
+  next complete one sets the list right. Stopping a task stops fracht and the
+  compilers it started, also when the window closes.
+- **Clean** clears the build problems of the package. A package that is gone,
+  or whose folder you close, leaves no problems behind.
+- A linker error has no place in a file: the terminal shows it, and the task
+  fails. The same holds for fracht's own errors, except a mistake in
+  `Fracht.toml`, which the language server reports as you type.
 
 ### Profile and target
 
