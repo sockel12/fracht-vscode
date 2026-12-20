@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { MANIFEST, packageDirectories, packageOf } from './core/packages';
+import { isInside, MANIFEST, packageDirectories, packageOf } from './core/packages';
 
 export class PackageIndex implements vscode.Disposable {
   private directories: string[] = [];
@@ -17,10 +17,18 @@ export class PackageIndex implements vscode.Disposable {
 
   constructor(private readonly log: vscode.LogOutputChannel) {
     const watcher = vscode.workspace.createFileSystemWatcher(`**/${MANIFEST}`);
+    // A folder that is deleted as a whole may be reported alone, without the manifest in it.
+    const deletions = vscode.workspace.createFileSystemWatcher('**/*', true, true, false);
     this.disposables.push(
       this.changed,
       this.manifestChanged,
       watcher,
+      deletions,
+      deletions.onDidDelete((uri) => {
+        if (this.directories.some((directory) => directory === uri.fsPath || isInside(uri.fsPath, directory))) {
+          void this.scan();
+        }
+      }),
       watcher.onDidChange((uri) => {
         this.manifestChanged.fire(uri);
       }),
