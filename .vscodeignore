@@ -1,0 +1,8 @@
+**
+!dist/extension.js
+!syntaxes/*.json
+!package.json
+!README.md
+!LICENSE_APACHE.txt
+!LICENSE_MIT.txt
+!LICENSE_THIRD_PARTY.txt
