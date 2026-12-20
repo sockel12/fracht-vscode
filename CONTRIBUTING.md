@@ -29,6 +29,17 @@ a package with `fracht new`, builds and lints it, and checks the Problems view a
 `test/fixtures/workspace` in its own scratch directory. On Linux, run them under
 `xvfb-run`.
 
+Debugging is tested with stand-ins: `test/stand-in-debugger/` is a tiny extension
+that the tests install three times, under the ids of CodeLLDB, C/C++ and lldb-dap,
+each with its debug type; it records the configuration it is started with and
+ends the session. The run with Even Better TOML has none of them, for the case of
+no debugger. To debug with real debuggers, copy installed debugger extensions into
+`.vscode-test/debugger-extensions/codelldb/` and `.vscode-test/debugger-extensions/cpptools/`
+(each directory is the extensions directory of its run), and set
+`FRACHT_TEST_REAL_DEBUGGERS=codelldb,cpptools` together with `FRACHT_TEST_FRACHT`:
+`test/real-debugger/` then stops at a breakpoint in `main` and in a test, reads a
+variable and runs to the end, once with each.
+
 Workspace trust cannot be tested this way: VS Code trusts every workspace when
 it runs tests. Try it by hand in a folder outside any folder you trust.
 
@@ -38,19 +49,21 @@ first in `PATH`; _Extension with the fracht in PATH_ uses yours.
 
 ## Layout
 
-| Path                        | What                                                                                                                                                                                                                                                            |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/core/`                 | Pure logic, no `vscode` and no input or output (ESLint enforces it). Unit-tested.                                                                                                                                                                               |
-| `src/process.ts`            | Running a program and looking at files, in plain Node.                                                                                                                                                                                                          |
-| `src/*.ts`                  | The shell: wires the core to VS Code. `FrachtExtension` owns everything that lives on.                                                                                                                                                                          |
-| `syntaxes/`                 | The TOML grammar for fracht's files.                                                                                                                                                                                                                            |
-| `package.json`              | Also the problem pattern `fracht-compiler`; a unit test keeps it equal to `src/core/compilerMessages.ts`.                                                                                                                                                       |
-| `test/unit/`                | `node:test` tests of the core.                                                                                                                                                                                                                                  |
-| `test/integration/`         | Mocha tests inside VS Code, one or more per feature.                                                                                                                                                                                                            |
-| `test/fake-fracht/`         | The fake fracht: answers `--version`, serves a minimal language server over stdio, replays the JSON messages of a real fracht for `build`, `test --no-run` and `tidy`, writes `compile_commands.json` for `compdb`, and logs every call to `FAKE_FRACHT_CALLS`. |
-| `test/fake-fracht/samples/` | What fracht 0.4.0 printed with `--message-format json`, for the unit tests and the fake. `node scripts/message-samples.mjs <fracht> [<g++>]` writes them again.                                                                                                 |
-| `test/real/`                | Tests against a real fracht, run only when `FRACHT_TEST_FRACHT` is set.                                                                                                                                                                                         |
-| `scripts/`                  | Build, third-party notice, fake fracht for F5, message samples.                                                                                                                                                                                                 |
+| Path                        | What                                                                                                                                                                                                                                                                                                                       |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/core/`                 | Pure logic, no `vscode` and no input or output (ESLint enforces it). Unit-tested.                                                                                                                                                                                                                                          |
+| `src/process.ts`            | Running a program and looking at files, in plain Node.                                                                                                                                                                                                                                                                     |
+| `src/*.ts`                  | The shell: wires the core to VS Code. `FrachtExtension` owns everything that lives on.                                                                                                                                                                                                                                     |
+| `syntaxes/`                 | The TOML grammar for fracht's files.                                                                                                                                                                                                                                                                                       |
+| `package.json`              | Also the problem pattern `fracht-compiler`; a unit test keeps it equal to `src/core/compilerMessages.ts`.                                                                                                                                                                                                                  |
+| `test/unit/`                | `node:test` tests of the core.                                                                                                                                                                                                                                                                                             |
+| `test/integration/`         | Mocha tests inside VS Code, one or more per feature.                                                                                                                                                                                                                                                                       |
+| `test/stand-in-debugger/`   | The stand-in debugger extension, and `write.ts`, which installs it under an id.                                                                                                                                                                                                                                            |
+| `test/real-debugger/`       | Debugging with real debugger extensions, run only when `FRACHT_TEST_REAL_DEBUGGERS` is set.                                                                                                                                                                                                                                |
+| `test/fake-fracht/`         | The fake fracht: answers `--version`, serves a minimal language server over stdio, replays the JSON messages of a real fracht for `build`, `test --no-run` and `tidy`, describes the package for `metadata`, stands in for `run`, writes `compile_commands.json` for `compdb`, and logs every call to `FAKE_FRACHT_CALLS`. |
+| `test/fake-fracht/samples/` | What fracht 0.4.0 printed with `--message-format json`, for the unit tests and the fake. `node scripts/message-samples.mjs <fracht> [<g++>]` writes them again.                                                                                                                                                            |
+| `test/real/`                | Tests against a real fracht, run only when `FRACHT_TEST_FRACHT` is set.                                                                                                                                                                                                                                                    |
+| `scripts/`                  | Build, third-party notice, fake fracht for F5, message samples.                                                                                                                                                                                                                                                            |
 
 ## Rules
 
