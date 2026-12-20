@@ -1,0 +1,3 @@
+{"reason":"tool-output","package":"link","step":"Linking link","text":"Undefined symbols for architecture arm64:\n  \"helper(int)\", referenced from:\n      _main in main.cpp.o\nld: symbol(s) not found for architecture arm64\nclang++: error: linker command failed with exit code 1 (use -v to see invocation)\n"}
+{"reason":"fracht-message","severity":"error","message":"Linking link failed (exit status: 1)"}
+{"reason":"build-finished","success":false}

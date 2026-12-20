@@ -1,0 +1,4 @@
+   Compiling warn tests/smoke.cpp
+     Linking warn-tests
+    Finished dev profile in 0.06s
+       Built build/dev/bin/warn-tests

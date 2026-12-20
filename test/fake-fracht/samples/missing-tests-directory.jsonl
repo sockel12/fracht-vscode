@@ -1,0 +1,2 @@
+{"reason":"fracht-message","severity":"error","message":"package `untested` has no `tests/` directory\n  a package keeps its files in include/, src/ and tests/; `fracht init` creates what is missing"}
+{"reason":"build-finished","success":false}

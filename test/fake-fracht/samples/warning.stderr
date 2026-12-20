@@ -1,0 +1,5 @@
+   Compiling warn src/main.cpp
+   Compiling warn src/warn.cpp
+   Archiving libwarn.a
+     Linking warn
+    Finished dev profile in 0.42s

@@ -1,0 +1,2 @@
+{"reason":"fracht-message","severity":"error","message":"/home/you/broken/Fracht.toml: TOML parse error at line 2, column 15\n  |\n2 | name = \"broken\n  |               ^\ninvalid basic string, expected `\"`","file":"/home/you/broken/Fracht.toml","line":2,"column":15}
+{"reason":"build-finished","success":false}
