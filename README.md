@@ -28,6 +28,11 @@ where it shows fracht's own output and can be stopped and run again:
 | Init Package in Folder             | `fracht init` in the workspace folder                                    |
 
 Compiler and clang-tidy messages of these tasks go to the Problems view.
+VS Code reads a relative path in a message (`src/main.cpp:3:10: error: …`) as
+relative to the workspace folder, not to the package. For a package below the
+workspace folder, such as `libs/zip`, add the package as a workspace folder of
+its own (**File > Add Folder to Workspace**) so that its messages point to the
+right files.
 `publish` and `yank` are not offered: they act on a registry and cannot be undone.
 
 The task type `fracht` is available in `tasks.json`; **Build** is a build task
