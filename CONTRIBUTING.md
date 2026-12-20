@@ -55,6 +55,7 @@ first in `PATH`; _Extension with the fracht in PATH_ uses yours.
 | `src/process.ts`            | Running a program and looking at files, in plain Node.                                                                                                                                                                                                                                                                     |
 | `src/*.ts`                  | The shell: wires the core to VS Code. `FrachtExtension` owns everything that lives on.                                                                                                                                                                                                                                     |
 | `syntaxes/`                 | The TOML grammar for fracht's files.                                                                                                                                                                                                                                                                                       |
+| `images/`                   | The Marketplace icon, a placeholder: `icon.svg` is the source, `icon.png` (256 × 256, the Marketplace takes no SVG) was made from it on macOS with `sips -s format png images/icon.svg --out images/icon.png`. Replace both together.                                                                                      |
 | `package.json`              | Also the problem pattern `fracht-compiler`; a unit test keeps it equal to `src/core/compilerMessages.ts`.                                                                                                                                                                                                                  |
 | `test/unit/`                | `node:test` tests of the core.                                                                                                                                                                                                                                                                                             |
 | `test/integration/`         | Mocha tests inside VS Code, one or more per feature.                                                                                                                                                                                                                                                                       |
@@ -79,6 +80,73 @@ first in `PATH`; _Extension with the fracht in PATH_ uses yours.
 - American English in everything a user reads.
 - Dependencies: few, pinned exactly, from well-known publishers, with a license
   that allows bundling. Only `vscode-languageclient` at run time.
+
+## Releasing
+
+A release is a tag and two clicks; nothing reaches the Marketplace until a
+person publishes the GitHub release.
+
+1. In a pull request: set the version (`npm version 0.2.0 --no-git-tag-version`
+   changes `package.json` and `package-lock.json`; only `major.minor.patch`, the
+   Marketplace takes no `-beta` versions), and in `CHANGELOG.md` the heading
+   `## 0.2.0 - 2027-01-15` with the day of the release above what changed.
+   Merge it.
+2. Tag the merge commit and push the tag:
+
+   ```console
+   $ git fetch origin && git tag v0.2.0 origin/main && git push origin v0.2.0
+   ```
+
+3. `.github/workflows/release.yml` checks that the tag, `package.json` and
+   `CHANGELOG.md` agree (it stops with a message if not), runs all of CI, and
+   creates a **draft** release with `fracht-0.2.0.vsix` (the package CI built),
+   `SHA256SUMS`, a build attestation and the changelog section as notes.
+4. Check the draft under Releases: read the notes, and try the `.vsix` in a
+   VS Code apart from your own, then open a package with the same two flags:
+
+   ```console
+   $ code --user-data-dir /tmp/try/data --extensions-dir /tmp/try/extensions --install-extension fracht-0.2.0.vsix
+   ```
+
+5. Publish the draft. `.github/workflows/publish.yml` downloads that same
+   `.vsix` from the release, checks its checksum, attestation and version, and
+   publishes it with `vsce publish --oidc --packagePath`. The Marketplace shows
+   the new version a few minutes later.
+
+A wrong draft is deleted (and the tag with it) and made again; a published
+version cannot be replaced on the Marketplace, only followed by a newer one.
+While the version is below 1.0, `"preview": true` in `package.json` marks the
+extension as a preview there; remove it with 1.0.
+
+### One-time setup
+
+Nothing is stored in the repository's secrets: the Marketplace trusts
+`publish.yml` through GitHub's OIDC token ("Trusted Publishing"). The
+Marketplace, the publisher and the policy cost nothing.
+
+1. Sign in at <https://marketplace.visualstudio.com/manage> with a Microsoft
+   account (a free one is enough) and choose **Create publisher**: **ID**
+   `sockel12` (it is in `package.json` and cannot be changed later), **Name**
+   the name shown on the Marketplace (it must be unique there). The other fields
+   are optional.
+2. In that publisher, open **Trusted Publishing**, expand **Create**, and enter:
+   **Policy name** `Release workflow`, **Repository owner** `sockel12`,
+   **Repository** `fracht-vscode`, **Workflow** `publish.yml`, **Environment**
+   empty. Select **Create**.
+
+Without the policy, the publish job fails with a message that names it. The
+documentation does not say whether the very first version can be published
+this way; if the first publish fails although the policy exists, upload that
+release's `.vsix` once by hand on the publisher's page, and let the workflow publish every later version.
+
+Sources: [Publishing Extensions](https://code.visualstudio.com/api/working-with-extensions/publishing-extension)
+(Trusted Publishing; global Azure DevOps tokens, the old way, are retired on
+2027-01-27) and [vsce](https://github.com/microsoft/vscode-vsce), as of
+2026-12-20.
+
+[Open VSX](https://open-vsx.org), the registry of VSCodium and similar editors,
+could be added as a second step of `publish.yml` with `ovsx publish`; it is not
+part of the release yet.
 
 ## Definition of done
 
