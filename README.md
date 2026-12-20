@@ -5,12 +5,80 @@ build tool for C++ in the style of Cargo, in Visual Studio Code.
 
 ## Features
 
+### Commands and tasks
+
+In the Command Palette under **fracht**, for the package of the file you are in
+(or one you pick when that is not clear), each run as a task in the terminal panel,
+where it shows fracht's own output and can be stopped and run again:
+
+| Command                            | Runs                                                                     |
+| ---------------------------------- | ------------------------------------------------------------------------ |
+| Build, Test                        | `fracht build`, `fracht test`, with the selected profile and target      |
+| Clean                              | `fracht clean`                                                           |
+| Format, Check Formatting           | `fracht fmt`, `fracht fmt --check`                                       |
+| Lint (tidy)                        | `fracht tidy`, with the selected profile and target                      |
+| Write Compile Commands             | `fracht compdb`, with the selected profile and target                    |
+| Doctor                             | `fracht doctor`, with the selected target                                |
+| Fetch, Update, Vendor Dependencies | `fracht fetch`, `fracht update`, `fracht vendor`                         |
+| Show Dependency Tree               | `fracht tree`                                                            |
+| Package                            | `fracht package`                                                         |
+| Add Dependency                     | `fracht add <name>[@<requirement>] [--dev]`, after asking for each part  |
+| Remove Dependency                  | `fracht remove <name>`, picked from the manifest's dependencies          |
+| New Package                        | `fracht new <name> [--lib]` in a folder you pick, then offers to open it |
+| Init Package in Folder             | `fracht init` in the workspace folder                                    |
+
+Compiler and clang-tidy messages of these tasks go to the Problems view.
+`publish` and `yank` are not offered: they act on a registry and cannot be undone.
+
+The task type `fracht` is available in `tasks.json`; **Build** is a build task
+and **Test** a test task, so the usual shortcuts run them:
+
+```json
+{
+  "type": "fracht",
+  "command": "build",
+  "args": ["-j", "4"],
+  "profile": "release",
+  "target": "aarch64-linux-gnu",
+  "package": "libs/zip",
+  "problemMatcher": ["$fracht"]
+}
+```
+
+Only `command` is required. `profile` and `target` default to the ones selected
+for the package, and `package` to the package of the active editor. The arguments
+go to fracht as they are, never through a shell. The problem matcher `$fracht`
+can be used by your own tasks too.
+
+### Profile and target
+
+**fracht: Select Profile** (`dev` or `release`) and **fracht: Select Target** (a
+target triple such as `aarch64-linux-gnu`, one used before, or none) are
+remembered per package in the workspace. One status bar entry shows both, for
+example `dev` or `release · aarch64-linux-gnu`, with the package's name in front
+when the workspace has several; click it to change them.
+
+### Compile commands
+
+The extension keeps `build/compile_commands.json` current: when a source or
+header file of a package is created, deleted or renamed, or its `Fracht.toml`
+changes, it runs `fracht compdb --offline` in the background with the selected
+profile and target, and once for a package that has no such file yet. It never
+downloads anything for this: a dependency that is not on the machine yet makes the
+refresh fail until you build. A failure shows as a warning on the status bar entry,
+without a pop-up; the details are in the output channel `fracht`.
+
+clangd finds `build/compile_commands.json` by itself. When the Microsoft C/C++
+extension is installed and its setting `C_Cpp.default.compileCommands` points
+elsewhere, the extension offers once to set it for the workspace folder.
+
+### Language server and highlighting
+
 - **fracht's language server** (`fracht lsp`) for `Fracht.toml`,
   `.fracht/config.toml`, and `config.toml` and `credentials.toml` in the fracht
   home directory (`FRACHT_HOME`, else `~/.fracht`): fracht's diagnostics,
   completion and hover in these files.
 - **Highlighting** of these files as TOML, with no other extension needed.
-  Other `.toml` files are left to whichever TOML extension you use.
 - **The fracht version in use**, in the language status of these files (the `{}`
   item in the status bar), with the state of the language server.
 - **fracht: Restart Language Server** checks fracht again and restarts the server.
@@ -28,18 +96,38 @@ The extension sends nothing anywhere: no telemetry, no update checks.
 
 ## Settings
 
-| Setting       | Default | Meaning                                                                                  |
-| ------------- | ------- | ---------------------------------------------------------------------------------------- |
-| `fracht.path` | empty   | The fracht program, as an absolute path (`~/` is expanded). Empty: `fracht` from `PATH`. |
+| Setting                              | Default | Meaning                                                                                  |
+| ------------------------------------ | ------- | ---------------------------------------------------------------------------------------- |
+| `fracht.path`                        | empty   | The fracht program, as an absolute path (`~/` is expanded). Empty: `fracht` from `PATH`. |
+| `fracht.compileCommands.autoRefresh` | `true`  | Keep `build/compile_commands.json` current in the background.                            |
 
-In a workspace you have not trusted, `fracht.path` is taken from your user
-settings only, so that a workspace cannot choose the program the extension starts.
+## Workspaces you do not trust
 
-## Next to Even Better TOML
+A build compiles the workspace's code, may run CMake projects of its
+dependencies, and may download what its manifest names. In a workspace you have
+not trusted, the extension therefore runs no fracht command, offers no task and
+does not refresh compile commands; the commands are hidden and the status bar
+entry is not shown. The language server and highlighting work as usual, and
+`fracht.path` is taken from your user settings only, so that a workspace cannot
+choose the program the extension starts.
 
-fracht's files get the language _TOML (fracht)_, so that Even Better TOML and
-fracht do not both report the same mistake in them. Even Better TOML keeps every
-other `.toml` file. Its formatter is not used on fracht's files.
+## Highlighting and formatting
+
+fracht's files have their own language, _TOML (fracht)_ (`fracht-toml`), with
+the extension's own TOML grammar. With Even Better TOML installed, that means:
+Even Better TOML keeps every other `.toml` file; it does not check fracht's
+files, so a mistake is reported once, by fracht; and its formatter does not
+format them.
+
+To have Even Better TOML treat `Fracht.toml` as TOML after all, add to your settings:
+
+```json
+"files.associations": { "Fracht.toml": "toml" }
+```
+
+Then Even Better TOML highlights and formats the file, and fracht's language
+server and the version in the status bar still work, since they go by the file's
+path. A TOML syntax mistake is then reported twice, once by each.
 
 ## License
 
