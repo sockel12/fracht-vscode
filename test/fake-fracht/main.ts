@@ -233,6 +233,11 @@ function main(args: readonly string[]): void {
   if (command === '--version' || command === '-V') {
     process.stdout.write(`fracht ${version} (fake 2026-12-20)\n`);
   } else if (command === 'lsp') {
+    if (args.length > 1) {
+      process.stderr.write(`error: unexpected argument '${args[1] ?? ''}' found\n`);
+      process.exitCode = 2;
+      return;
+    }
     serve();
   } else {
     process.exitCode = run(args);
