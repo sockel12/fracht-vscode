@@ -1,0 +1,19 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "type": "fracht",
+      "label": "release build of zip",
+      "command": "build",
+      "profile": "release",
+      "args": ["-j", "2"],
+      "package": "libs/zip"
+    },
+    {
+      "type": "fracht",
+      "label": "run tool",
+      "command": "run",
+      "args": ["--bin", "tool", "--", "x"]
+    }
+  ]
+}

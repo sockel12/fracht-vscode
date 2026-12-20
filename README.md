@@ -14,6 +14,8 @@ where it shows fracht's own output and can be stopped and run again:
 | Command                            | Runs                                                                     |
 | ---------------------------------- | ------------------------------------------------------------------------ |
 | Build, Test                        | `fracht build`, `fracht test`, with the selected profile and target      |
+| Run, Run with Arguments...         | builds, then `fracht run --bin <name>`; see [Run](#run)                  |
+| Debug                              | builds, then debugs a program or test program; see [Debug](#debug)       |
 | Clean                              | `fracht clean`                                                           |
 | Format, Check Formatting           | `fracht fmt`, `fracht fmt --check`                                       |
 | Lint (tidy)                        | `fracht tidy`, with the selected profile and target                      |
@@ -43,6 +45,11 @@ and **Test** a test task, so the usual shortcuts run them:
 }
 ```
 
+A `run` task runs `fracht run` with the selected profile and target, and `args` as
+fracht takes them: `"args": ["--bin", "zip", "--", "archive.zip"]` runs the program
+`zip` with the argument `archive.zip`. Its build reports to the terminal only; to
+get the Problems view too, give it `"dependsOn"` with a `build` task of yours.
+
 Only `command` is required. `profile` and `target` default to the ones selected
 for the package, and `package` to the package of the active editor. The arguments
 go to fracht as they are, never through a shell. A `build`, `test` or `tidy` task
@@ -64,7 +71,8 @@ itself, with the words `error`, `warning` and `note` in color.
 - After each build the list is the complete one for the package, including the
   warnings of files that were not compiled again; a fixed warning goes away.
 - **Test** builds the tests with `fracht test --no-run` first, and runs them with
-  `fracht test` when that succeeded, both in one task.
+  `fracht test` when that succeeded, both in one task, with googletest's colors
+  (`GTEST_COLOR=yes`, left out when `NO_COLOR` is set).
 - Lint findings (source `clang-tidy`) and build problems (`fracht build`,
   `fracht test`) are kept apart: a build leaves the lint findings alone, and the
   other way round.
@@ -76,6 +84,67 @@ itself, with the words `error`, `warning` and `note` in color.
 - A linker error has no place in a file: the terminal shows it, and the task
   fails. The same holds for fracht's own errors, except a mistake in
   `Fracht.toml`, which the language server reports as you type.
+
+### Run
+
+**fracht: Run** builds the package as **Build** does, with its problems in the
+Problems view, and when the build succeeded, runs the program with `fracht run`
+in a terminal of its own, which gets the focus: the program can read what you
+type, and has colors and the size of the panel. It starts in the package
+directory, with the environment of VS Code, as `fracht run` there would start it.
+
+- With several programs, it asks which one, with the one you ran last first.
+- **fracht: Run with Arguments...** asks for the arguments of the program, as in
+  a shell (quotes and `\` work, nothing is expanded), and remembers them per
+  package and program; **Run** and **Debug** use them from then on.
+- A library has nothing to run; the message says so in fracht's words.
+- With a target selected, `fracht run` gets `--target` too; if this machine
+  cannot execute the program, fracht says so.
+
+### Debug
+
+**fracht: Debug** asks for a program or a test program of the package (the last
+one first), builds it (a test program with `fracht test --no-run --test <name>`),
+reads its path from `fracht metadata`, and starts the debugger on it: in the
+package directory, with the arguments of **Run with Arguments**. A failed build
+starts nothing.
+
+The debugger is an extension you install; this one brings none:
+[CodeLLDB](https://marketplace.visualstudio.com/items?itemName=vadimcn.vscode-lldb),
+[C/C++](https://marketplace.visualstudio.com/items?itemName=ms-vscode.cpptools)
+or [LLDB DAP](https://marketplace.visualstudio.com/items?itemName=llvm-vs-code-extensions.lldb-dap).
+The setting `fracht.debug.debugger` chooses; `auto` takes the first installed of
+CodeLLDB, LLDB DAP, C/C++ on macOS, and CodeLLDB, C/C++ (if `gdb` is in `PATH`),
+LLDB DAP on Linux. The program gets the integrated terminal, except with C/C++ on
+macOS, where its output goes to the Debug Console and it cannot read input.
+
+In `launch.json`, the type `fracht` names the program by its name and leaves the
+paths and the debugger to the extension:
+
+```json
+{
+  "type": "fracht",
+  "request": "launch",
+  "name": "Debug zip",
+  "program": "zip",
+  "args": ["archive.zip"],
+  "cwd": "${workspaceFolder}",
+  "env": { "ZIP_LEVEL": "9" },
+  "profile": "dev",
+  "package": "libs/zip"
+}
+```
+
+All but `type`, `request` and `name` may be left out: `program` (with
+`"test": true` a test program) is then asked for, `profile` is the selected one,
+`package` the package of the active editor. **F5** without a `launch.json` offers
+fracht among the debuggers, and then asks for the program; the Run and Debug view
+also lists a configuration per program and test program of each package.
+
+A program built for another target is not debugged: it runs on a machine of that
+target. The release profile builds without debug information unless the
+manifest says `debug = true` under `[profile.release]`; breakpoints and variables
+then work only partly.
 
 ### Profile and target
 
@@ -90,8 +159,10 @@ when the workspace has several; click it to change them.
 The extension keeps `build/compile_commands.json` current: when a source or
 header file of a package is created, deleted or renamed, or its `Fracht.toml`
 changes, it runs `fracht compdb --offline` in the background with the selected
-profile and target, and once for a package that has no such file yet. It never
-downloads anything for this: a dependency that is not on the machine yet makes the
+profile and target, and once for a package that has no such file yet. With a
+`Fracht.lock` in the package, it adds `--locked` and never changes that file; if
+the lock would have to change, the refresh fails quietly, and the next build
+brings both up to date. It never downloads anything for this: a dependency that is not on the machine yet makes the
 refresh fail until you build. A failure shows as a warning on the status bar entry,
 without a pop-up; the details are in the output channel `fracht`.
 
@@ -123,17 +194,18 @@ The extension sends nothing anywhere: no telemetry, no update checks.
 
 ## Settings
 
-| Setting                              | Default | Meaning                                                                                  |
-| ------------------------------------ | ------- | ---------------------------------------------------------------------------------------- |
-| `fracht.path`                        | empty   | The fracht program, as an absolute path (`~/` is expanded). Empty: `fracht` from `PATH`. |
-| `fracht.compileCommands.autoRefresh` | `true`  | Keep `build/compile_commands.json` current in the background.                            |
+| Setting                              | Default | Meaning                                                                                    |
+| ------------------------------------ | ------- | ------------------------------------------------------------------------------------------ |
+| `fracht.path`                        | empty   | The fracht program, as an absolute path (`~/` is expanded). Empty: `fracht` from `PATH`.   |
+| `fracht.compileCommands.autoRefresh` | `true`  | Keep `build/compile_commands.json` current in the background.                              |
+| `fracht.debug.debugger`              | `auto`  | The debugger extension: `auto`, `codelldb`, `cpptools` or `lldb-dap`; see [Debug](#debug). |
 
 ## Workspaces you do not trust
 
 A build compiles the workspace's code, may run CMake projects of its
 dependencies, and may download what its manifest names. In a workspace you have
-not trusted, the extension therefore runs no fracht command, offers no task and
-does not refresh compile commands; the commands are hidden and the status bar
+not trusted, the extension therefore runs no fracht command, offers no task, runs
+and debugs no program and does not refresh compile commands; the commands are hidden and the status bar
 entry is not shown. The language server and highlighting work as usual, and
 `fracht.path` is taken from your user settings only, so that a workspace cannot
 choose the program the extension starts.

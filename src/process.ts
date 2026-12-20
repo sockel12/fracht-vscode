@@ -44,9 +44,14 @@ const KILL_AFTER_MILLISECONDS = 3000;
 
 // Starts the program as the leader of a process group of its own, so that it can be stopped
 // together with the compilers it starts.
-export function startGroup(command: Command, workingDirectory: string): ChildProcessByStdio<null, Readable, Readable> {
+export function startGroup(
+  command: Command,
+  workingDirectory: string,
+  environment: Readonly<Record<string, string>> = {},
+): ChildProcessByStdio<null, Readable, Readable> {
   return spawn(command.program, [...command.args], {
     cwd: workingDirectory,
+    env: { ...process.env, ...environment },
     detached: true,
     shell: false,
     windowsHide: true,

@@ -134,7 +134,7 @@ class MessageTerminal implements vscode.Pseudoterminal {
       step.messages === undefined
         ? undefined
         : new RunReport({ ...step.messages, directory: this.run.workingDirectory, checkedLive: this.checkedLive });
-    const child = startGroup(command, this.run.workingDirectory);
+    const child = startGroup(command, this.run.workingDirectory, step.environment);
     this.child = child;
     const stdout = new LineBuffer();
     const stderr = new LineBuffer();

@@ -21,7 +21,7 @@ export const TASK_COMMANDS = [
 export type TaskCommand = (typeof TASK_COMMANDS)[number];
 
 // Commands that need input first; they run as tasks too, but are not offered in the task list.
-export const INPUT_COMMANDS = ['add', 'remove', 'new', 'init'] as const;
+export const INPUT_COMMANDS = ['add', 'remove', 'new', 'init', 'run'] as const;
 
 export type FrachtCommand = TaskCommand | (typeof INPUT_COMMANDS)[number];
 
@@ -58,6 +58,7 @@ const INFO: Record<FrachtCommand, TaskCommandInfo> = {
   remove: { label: 'remove a dependency', args: ['remove'], profile: false, target: false },
   new: { label: 'new package', args: ['new'], profile: false, target: false },
   init: { label: 'init', args: ['init'], profile: false, target: false },
+  run: { label: 'run', args: ['run'], profile: true, target: true },
 };
 
 export function isFrachtCommand(value: unknown): value is FrachtCommand {
@@ -88,6 +89,7 @@ export function taskArgs(command: FrachtCommand, selection: Selection, extra: re
 export interface RunStep {
   readonly args: readonly string[];
   readonly messages?: { readonly kind: ProblemKind; readonly source: string };
+  readonly environment?: Readonly<Record<string, string>>;
 }
 
 const MESSAGE_FORMAT = ['--message-format', 'json'];
@@ -118,6 +120,9 @@ export function testBuildArgs(args: readonly string[]): string[] {
   return kept;
 }
 
+// googletest leaves out its colors when it writes to a pipe, as it does in these tasks.
+const GTEST_COLOR = { GTEST_COLOR: 'yes' };
+
 // The commands a task runs, for the commands whose problems come from fracht's JSON messages;
 // undefined for the others, which run as they are. `fracht test` gives no JSON while the tests
 // write to standard output, so its task first builds the tests with JSON and then runs them.
@@ -125,6 +130,7 @@ export function messageSteps(
   command: FrachtCommand,
   selection: Selection,
   extra: readonly string[] = [],
+  color = true,
 ): RunStep[] | undefined {
   const options = selectionArgs(command, selection);
   switch (command) {
@@ -145,17 +151,42 @@ export function messageSteps(
           args: ['test', '--no-run', ...MESSAGE_FORMAT, ...options, ...testBuildArgs(extra)],
           messages: { kind: 'build', source: 'fracht test' },
         },
-        { args: taskArgs(command, selection, extra) },
+        { args: taskArgs(command, selection, extra), ...(color ? { environment: GTEST_COLOR } : {}) },
       ];
     default:
       return undefined;
   }
 }
 
+// Builds one test program, for the debugger.
+export function testBuildStep(selection: Selection, testName: string): RunStep {
+  return {
+    args: ['test', '--no-run', ...MESSAGE_FORMAT, ...selectionArgs('test', selection), '--test', testName],
+    messages: { kind: 'build', source: 'fracht test' },
+  };
+}
+
+// The arguments after `fracht run` and the selection: `--bin` also with one program, so that the
+// task names what it runs.
+export function runArgs(programName: string, programArgs: readonly string[]): string[] {
+  return ['--bin', programName, ...(programArgs.length === 0 ? [] : ['--', ...programArgs])];
+}
+
+export function metadataArgs(selection: Selection): string[] {
+  return [
+    'metadata',
+    ...(selection.profile === 'release' ? ['--release'] : []),
+    ...(selection.target === undefined ? [] : ['--target', selection.target]),
+  ];
+}
+
 // What the background refresh of compile_commands.json runs. --offline: nobody asked for it, so it
 // must not download anything; a dependency that is not on the machine yet makes it fail quietly.
-export function backgroundCompdbArgs(selection: Selection): string[] {
-  return ['compdb', ...selectionArgs('compdb', selection), '--offline'];
+// --locked, when there is a Fracht.lock: the refresh runs while the user edits the manifest, and
+// offline it would lock what the cached index knows, which can be older than what a build locks.
+// A package without one gets its first Fracht.lock this way.
+export function backgroundCompdbArgs(selection: Selection, lockfileExists: boolean): string[] {
+  return ['compdb', ...selectionArgs('compdb', selection), '--offline', ...(lockfileExists ? ['--locked'] : [])];
 }
 
 const PACKAGE_NAME = /^[a-z][a-z0-9_-]{0,63}$/;

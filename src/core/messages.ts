@@ -4,7 +4,8 @@ import { formatVersion, MINIMUM_VERSION } from './version';
 
 export const INSTALLATION_URL = 'https://sockel12.github.io/fracht/getting-started/installation.html';
 
-export type MessageAction = 'installation' | 'open-setting' | 'show-output' | 'restart-server';
+export type MessageAction =
+  'installation' | 'open-setting' | 'show-output' | 'restart-server' | 'show-debuggers' | 'open-debugger-setting';
 
 export interface UserMessage {
   readonly severity: 'error' | 'warning';

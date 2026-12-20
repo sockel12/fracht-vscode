@@ -1,5 +1,5 @@
 import * as assert from 'node:assert/strict';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import {
@@ -101,23 +101,7 @@ suite('commands and tasks', () => {
     const build = tasks.find((task) => task.name === `build (${path.basename(root())})`);
     assert.equal(build?.group?.id, vscode.TaskGroup.Build.id);
     assert.equal(tasks.find((task) => task.name === 'test (zip)')?.group?.id, vscode.TaskGroup.Test.id);
-    mkdirSync(path.join(root(), '.vscode'), { recursive: true });
-    writeFileSync(
-      path.join(root(), '.vscode', 'tasks.json'),
-      JSON.stringify({
-        version: '2.0.0',
-        tasks: [
-          {
-            type: 'fracht',
-            label: 'release build of zip',
-            command: 'build',
-            profile: 'release',
-            args: ['-j', '2'],
-            package: 'libs/zip',
-          },
-        ],
-      }),
-    );
+    // The fixture's .vscode/tasks.json: a file written now is noticed late by some VS Code versions.
     const configured = await waitFor('the task of tasks.json', async () =>
       (await vscode.tasks.fetchTasks({ type: 'fracht' })).find((task) => task.name === 'release build of zip'),
     );
@@ -221,6 +205,31 @@ suite('compile commands', () => {
     await sleep(2000);
     assert.equal(api.snapshot().messages.length, messages, 'no pop-up');
     writeFileSync(manifest, original);
+    await waitForSnapshot(api, 'the failure cleared', (s) => s.compileCommandsFailures[zip] === undefined);
+  });
+
+  test('with a Fracht.lock, the refresh may not change it, and fails quietly where it would', async () => {
+    const api = await frachtApi();
+    const zip = path.join(root(), 'libs', 'zip');
+    const lock = path.join(zip, 'Fracht.lock');
+    const messages = api.snapshot().messages.length;
+    writeFileSync(lock, '# stale\nversion = 1\n');
+    try {
+      await sleep(1500);
+      const before = calls().length;
+      writeFileSync(path.join(zip, 'src', 'more.cpp'), '');
+      assert.deepEqual(await waitForCall('fracht compdb', (c) => c.args[0] === 'compdb' && c.cwd === zip, before), {
+        args: ['compdb', '--offline', '--locked'],
+        cwd: zip,
+      });
+      const failed = await waitForSnapshot(api, 'the failure', (s) => s.compileCommandsFailures[zip] !== undefined);
+      assert.match(failed.compileCommandsFailures[zip] ?? '', /Fracht\.lock is out of date/);
+      assert.equal(readFileSync(lock, 'utf8'), '# stale\nversion = 1\n');
+      assert.equal(api.snapshot().messages.length, messages, 'no pop-up');
+    } finally {
+      rmSync(lock, { force: true });
+    }
+    writeFileSync(path.join(zip, 'src', 'even-more.cpp'), '');
     await waitForSnapshot(api, 'the failure cleared', (s) => s.compileCommandsFailures[zip] === undefined);
   });
 

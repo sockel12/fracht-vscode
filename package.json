@@ -29,7 +29,10 @@
   "main": "./dist/extension.js",
   "activationEvents": [
     "workspaceContains:**/Fracht.toml",
-    "onLanguage:fracht-toml"
+    "onLanguage:fracht-toml",
+    "onDebugResolve:fracht",
+    "onDebugDynamicConfigurations:fracht",
+    "onDebugInitialConfigurations"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -82,6 +85,24 @@
           "default": true,
           "scope": "resource",
           "markdownDescription": "Run `fracht compdb --offline` in the background when a source or header file of a package is created, deleted or renamed, or its `Fracht.toml` changes, so that `build/compile_commands.json` stays current."
+        },
+        "fracht.debug.debugger": {
+          "type": "string",
+          "default": "auto",
+          "enum": [
+            "auto",
+            "codelldb",
+            "cpptools",
+            "lldb-dap"
+          ],
+          "enumDescriptions": [
+            "The first one installed: CodeLLDB, then LLDB DAP, then C/C++ on macOS; CodeLLDB, then C/C++ (with gdb in PATH), then LLDB DAP on Linux.",
+            "CodeLLDB (vadimcn.vscode-lldb)",
+            "C/C++ (ms-vscode.cpptools), with lldb on macOS and gdb on Linux",
+            "LLDB DAP (llvm-vs-code-extensions.lldb-dap)"
+          ],
+          "scope": "window",
+          "markdownDescription": "The debugger extension that **fracht: Debug** and debug configurations of type `fracht` use. The extension installs none."
         }
       }
     },
@@ -94,6 +115,21 @@
       {
         "command": "fracht.test",
         "title": "Test",
+        "category": "fracht"
+      },
+      {
+        "command": "fracht.run",
+        "title": "Run",
+        "category": "fracht"
+      },
+      {
+        "command": "fracht.runWithArguments",
+        "title": "Run with Arguments...",
+        "category": "fracht"
+      },
+      {
+        "command": "fracht.debug",
+        "title": "Debug",
         "category": "fracht"
       },
       {
@@ -203,6 +239,18 @@
           "when": "isWorkspaceTrusted && fracht.hasPackage"
         },
         {
+          "command": "fracht.run",
+          "when": "isWorkspaceTrusted && fracht.hasPackage"
+        },
+        {
+          "command": "fracht.runWithArguments",
+          "when": "isWorkspaceTrusted && fracht.hasPackage"
+        },
+        {
+          "command": "fracht.debug",
+          "when": "isWorkspaceTrusted && fracht.hasPackage"
+        },
+        {
           "command": "fracht.clean",
           "when": "isWorkspaceTrusted && fracht.hasPackage"
         },
@@ -303,7 +351,8 @@
               "add",
               "remove",
               "new",
-              "init"
+              "init",
+              "run"
             ]
           },
           "args": {
@@ -354,6 +403,96 @@
           "${workspaceFolder}"
         ],
         "pattern": "$fracht-compiler"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "fracht",
+        "label": "fracht",
+        "languages": [
+          "cpp",
+          "c"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "The name of the program (as fracht run --bin takes it) or, with \"test\", of the test program (as fracht test --test takes it). Leave it out to be asked."
+              },
+              "test": {
+                "type": "boolean",
+                "default": false,
+                "description": "Debug a test program, built with fracht test --no-run."
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Arguments for the program. Default: those given last with \"fracht: Run with Arguments\"."
+              },
+              "cwd": {
+                "type": "string",
+                "description": "The working directory of the program. Default: the package directory, as with fracht run."
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "More environment variables for the program."
+              },
+              "profile": {
+                "type": "string",
+                "enum": [
+                  "dev",
+                  "release"
+                ],
+                "description": "The profile; default: the one selected for the package."
+              },
+              "target": {
+                "type": "string",
+                "description": "Debugging needs no target; a program built for another target cannot be debugged here."
+              },
+              "package": {
+                "type": "string",
+                "description": "The package directory, relative to the workspace folder; default: the package of the active editor."
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "fracht",
+            "request": "launch",
+            "name": "fracht: Debug"
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "fracht: Debug a program",
+            "description": "Builds the package and debugs one of its programs",
+            "body": {
+              "type": "fracht",
+              "request": "launch",
+              "name": "Debug ${1:program}",
+              "program": "${1:program}",
+              "args": []
+            }
+          },
+          {
+            "label": "fracht: Debug a test program",
+            "description": "Builds the test program and debugs it",
+            "body": {
+              "type": "fracht",
+              "request": "launch",
+              "name": "Debug test ${1:name}",
+              "program": "${1:name}",
+              "test": true
+            }
+          }
+        ]
       }
     ]
   },

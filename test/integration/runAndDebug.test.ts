@@ -1,0 +1,334 @@
+import * as assert from 'node:assert/strict';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import * as path from 'node:path';
+import * as vscode from 'vscode';
+import {
+  calls,
+  frachtApi,
+  openFixture,
+  root,
+  waitFor,
+  waitForCall,
+  waitForSnapshot,
+  WITH_REAL_FRACHT,
+} from './helpers';
+
+const DEBUGGERS = process.env.FRACHT_TEST_DEBUGGERS ?? '';
+const SESSIONS = process.env.FRACHT_TEST_DEBUG_SESSIONS ?? '';
+
+// The configurations the stand-in debuggers were started with.
+function sessions(): Record<string, unknown>[] {
+  if (!existsSync(SESSIONS)) {
+    return [];
+  }
+  return readFileSync(SESSIONS, 'utf8')
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line): unknown => JSON.parse(line))
+    .filter((value): value is Record<string, unknown> => typeof value === 'object' && value !== null);
+}
+
+// Without VS Code's own keys, which start with `__`.
+async function nextSession(before: number): Promise<Record<string, unknown>> {
+  const session = await waitFor('a debug session of the stand-in', () => sessions()[before]);
+  return Object.fromEntries(Object.entries(session).filter(([key]) => !key.startsWith('__')));
+}
+
+async function setDebugger(value: string | undefined): Promise<void> {
+  await vscode.workspace.getConfiguration('fracht').update('debug.debugger', value, vscode.ConfigurationTarget.Global);
+}
+
+function messagesSince(before: number): Promise<string[]> {
+  return frachtApi().then((api) => api.snapshot().messages.slice(before));
+}
+
+async function ready(): Promise<number> {
+  const api = await frachtApi();
+  await waitForSnapshot(
+    api,
+    'fracht found and packages known',
+    (s) => s.fracht?.kind === 'ready' && s.packages.length > 1,
+  );
+  return api.snapshot().messages.length;
+}
+
+const program = (name: string): string => path.join(root(), 'build', 'dev', 'bin', name);
+const platform = process.platform === 'darwin' ? 'lldb' : 'gdb';
+
+suite('run', () => {
+  suiteSetup(async function () {
+    if (WITH_REAL_FRACHT) {
+      this.skip();
+    }
+    await ready();
+  });
+
+  test('builds with JSON messages, then runs the program with fracht run', async () => {
+    await openFixture('src/main.cpp');
+    const before = calls().length;
+    assert.equal(await vscode.commands.executeCommand('fracht.run', 'hello'), 0);
+    assert.deepEqual(
+      calls()
+        .slice(before)
+        .filter((c) => c.args[0] !== 'metadata'),
+      [
+        { args: ['build', '--message-format', 'json'], cwd: root() },
+        { args: ['run', '--bin', 'hello'], cwd: root() },
+      ],
+    );
+  });
+
+  test('remembers the arguments per program', async () => {
+    await openFixture('src/main.cpp');
+    let before = calls().length;
+    await vscode.commands.executeCommand('fracht.runWithArguments', 'tool', `a "b c" 'd'`);
+    const expected = ['run', '--bin', 'tool', '--', 'a', 'b c', 'd'];
+    assert.deepEqual((await waitForCall('fracht run', (c) => c.args[0] === 'run', before)).args, expected);
+    before = calls().length;
+    await vscode.commands.executeCommand('fracht.run', 'tool');
+    assert.deepEqual((await waitForCall('fracht run again', (c) => c.args[0] === 'run', before)).args, expected);
+    before = calls().length;
+    await vscode.commands.executeCommand('fracht.run', 'hello');
+    assert.deepEqual((await waitForCall('the other one', (c) => c.args[0] === 'run', before)).args, [
+      'run',
+      '--bin',
+      'hello',
+    ]);
+  });
+
+  test('a library has no program to run, in the words of fracht', async () => {
+    const messages = await ready();
+    await openFixture('libs/zip/src/zip.cpp');
+    const before = calls().length;
+    assert.equal(await vscode.commands.executeCommand('fracht.run'), undefined);
+    assert.deepEqual(await messagesSince(messages), [
+      'package `zip` has no program to run: add src/main.cpp or src/bin/<name>.cpp to get one; Fracht.toml needs no change.',
+    ]);
+    assert.deepEqual(
+      calls()
+        .slice(before)
+        .map((c) => c.args[0])
+        .filter((command) => command !== 'compdb'),
+      ['metadata'],
+    );
+  });
+
+  test('with a target, fracht run gets it too', async () => {
+    await openFixture('src/main.cpp');
+    await vscode.commands.executeCommand('fracht.selectTarget', 'aarch64-linux-gnu');
+    try {
+      const before = calls().length;
+      await vscode.commands.executeCommand('fracht.run', 'hello');
+      assert.deepEqual((await waitForCall('fracht run', (c) => c.args[0] === 'run', before)).args, [
+        'run',
+        '--target',
+        'aarch64-linux-gnu',
+        '--bin',
+        'hello',
+      ]);
+    } finally {
+      await vscode.commands.executeCommand('fracht.selectTarget', null);
+    }
+  });
+
+  test('a run task in tasks.json runs fracht run with its arguments', async () => {
+    const task = await waitFor('the run task of tasks.json', async () =>
+      (await vscode.tasks.fetchTasks({ type: 'fracht' })).find((candidate) => candidate.name === 'run tool'),
+    );
+    const before = calls().length;
+    await vscode.tasks.executeTask(task);
+    assert.deepEqual(await waitForCall('fracht run', (c) => c.args[0] === 'run', before), {
+      args: ['run', '--bin', 'tool', '--', 'x'],
+      cwd: root(),
+    });
+  });
+});
+
+suite('debug', () => {
+  suiteSetup(async function () {
+    if (WITH_REAL_FRACHT || DEBUGGERS !== 'stand-ins') {
+      this.skip();
+    }
+    await ready();
+  });
+
+  teardown(async () => {
+    await setDebugger(undefined);
+    rmSync(path.join(root(), 'fake-fracht.json'), { force: true });
+  });
+
+  test('builds the program and debugs it with the first debugger installed', async () => {
+    await openFixture('src/main.cpp');
+    const before = sessions().length;
+    const callsBefore = calls().length;
+    assert.equal(await vscode.commands.executeCommand('fracht.debug', 'hello'), true);
+    assert.deepEqual(await nextSession(before), {
+      type: 'lldb',
+      request: 'launch',
+      name: 'Debug hello',
+      program: program('hello'),
+      args: [],
+      cwd: root(),
+      env: {},
+      terminal: 'integrated',
+    });
+    assert.deepEqual(
+      calls()
+        .slice(callsBefore)
+        .filter((c) => c.args[0] !== 'compdb')
+        .map((c) => c.args.join(' ')),
+      ['metadata', 'build --message-format json', 'metadata'],
+    );
+  });
+
+  test('a test program with C/C++: built with fracht test --no-run', async () => {
+    await setDebugger('cpptools');
+    const before = sessions().length;
+    const callsBefore = calls().length;
+    assert.equal(await vscode.commands.executeCommand('fracht.debug', 'hello', true), true);
+    const session = await nextSession(before);
+    assert.equal(session.type, 'cppdbg');
+    assert.equal(session.program, program('hello-tests'));
+    assert.equal(session.MIMode, platform);
+    assert.equal(session.externalConsole, false);
+    assert.ok(
+      calls()
+        .slice(callsBefore)
+        .some((c) => c.args.join(' ') === 'test --no-run --message-format json --test hello'),
+    );
+  });
+
+  test('lldb-dap, with the arguments given to Run with Arguments', async () => {
+    await setDebugger('lldb-dap');
+    const before = sessions().length;
+    assert.equal(await vscode.commands.executeCommand('fracht.debug', 'tool'), true);
+    const session = await nextSession(before);
+    assert.equal(session.type, 'lldb-dap');
+    assert.equal(session.console, 'integratedTerminal');
+    assert.deepEqual(session.args, ['a', 'b c', 'd']);
+  });
+
+  test('a configuration of type fracht in launch.json', async () => {
+    writeFileSync(
+      path.join(root(), '.vscode', 'launch.json'),
+      JSON.stringify({
+        version: '0.2.0',
+        configurations: [
+          {
+            type: 'fracht',
+            request: 'launch',
+            name: 'tool from launch.json',
+            program: 'tool',
+            args: ['--x'],
+            cwd: '${workspaceFolder}/src',
+            env: { GREETING: 'hi' },
+          },
+        ],
+      }),
+    );
+    try {
+      const folder = vscode.workspace.workspaceFolders?.[0];
+      const before = sessions().length;
+      await waitFor(
+        'the configuration of launch.json',
+        async () => (await vscode.debug.startDebugging(folder, 'tool from launch.json')) || undefined,
+      );
+      const session = await nextSession(before);
+      assert.equal(session.type, 'lldb');
+      assert.equal(session.program, program('tool'));
+      assert.equal(session.cwd, path.join(root(), 'src'));
+      assert.deepEqual(session.args, ['--x']);
+      assert.deepEqual(session.env, { GREETING: 'hi' });
+    } finally {
+      rmSync(path.join(root(), '.vscode', 'launch.json'), { force: true });
+    }
+  });
+
+  test('without a configuration, it asks for the program, the last one first', async () => {
+    await openFixture('src/main.cpp');
+    const before = sessions().length;
+    let settled = false;
+    const started = vscode.debug
+      .startDebugging(vscode.workspace.workspaceFolders?.[0], { type: 'fracht', request: 'launch', name: 'F5' })
+      .then((result) => {
+        settled = true;
+        return result;
+      });
+    await waitFor('the question answered', async () => {
+      await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
+      return settled || undefined;
+    });
+    assert.equal(await started, true);
+    assert.equal((await nextSession(before)).program, program('tool'));
+  });
+
+  test('a failed build starts no debugger', async () => {
+    const messages = await ready();
+    writeFileSync(path.join(root(), 'fake-fracht.json'), JSON.stringify({ build: ['template-error'] }));
+    const before = sessions().length;
+    assert.equal(await vscode.commands.executeCommand('fracht.debug', 'hello'), false);
+    assert.deepEqual(await messagesSince(messages), [
+      'fracht build failed, so the debugger was not started. The errors are in the Problems view and the terminal.',
+    ]);
+    assert.equal(sessions().length, before);
+  });
+
+  test('a program for another target is not debugged', async () => {
+    const messages = await ready();
+    await openFixture('src/main.cpp');
+    await vscode.commands.executeCommand('fracht.selectTarget', 'aarch64-linux-gnu');
+    try {
+      const before = calls().length;
+      assert.equal(await vscode.commands.executeCommand('fracht.debug', 'hello'), false);
+      assert.match(
+        (await messagesSince(messages)).join('\n'),
+        /does not debug a program built for the target aarch64-linux-gnu/,
+      );
+      assert.deepEqual(calls().slice(before), []);
+    } finally {
+      await vscode.commands.executeCommand('fracht.selectTarget', null);
+    }
+  });
+
+  test('a wrong field in launch.json is named', async () => {
+    const messages = await ready();
+    assert.equal(
+      await vscode.debug.startDebugging(vscode.workspace.workspaceFolders?.[0], {
+        type: 'fracht',
+        request: 'launch',
+        name: 'wrong',
+        args: 'one two',
+      }),
+      false,
+    );
+    assert.deepEqual(await messagesSince(messages), [
+      'The debug configuration "wrong" of type fracht cannot be used: `args` is "one two", not a list of strings.',
+    ]);
+  });
+});
+
+suite('debug without a debugger', () => {
+  suiteSetup(async function () {
+    if (WITH_REAL_FRACHT || DEBUGGERS !== 'none') {
+      this.skip();
+    }
+    await ready();
+  });
+
+  test('names the three debuggers and builds nothing', async () => {
+    const messages = await ready();
+    await openFixture('src/main.cpp');
+    const before = calls().length;
+    assert.equal(await vscode.commands.executeCommand('fracht.debug', 'hello'), false);
+    assert.deepEqual(await messagesSince(messages), [
+      'No debugger for C++ is installed. fracht debugs with the extension CodeLLDB (vadimcn.vscode-lldb), C/C++ (ms-vscode.cpptools) or LLDB DAP (llvm-vs-code-extensions.lldb-dap); install one of them and start again.',
+    ]);
+    assert.deepEqual(
+      calls()
+        .slice(before)
+        .map((c) => c.args[0])
+        .filter((command) => command !== 'compdb'),
+      ['metadata'],
+    );
+  });
+});

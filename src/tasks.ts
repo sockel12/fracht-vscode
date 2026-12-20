@@ -2,6 +2,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import {
   messageSteps,
+  type RunStep,
   readTaskDefinition,
   TASK_COMMANDS,
   taskArgs,
@@ -111,6 +112,28 @@ export class FrachtTasks implements vscode.TaskProvider {
       reveal: vscode.TaskRevealKind.Always,
       clear: true,
       panel: vscode.TaskPanelKind.Dedicated,
+      // A program that `fracht run` starts may read what the user types.
+      focus: request.command === 'run',
+    };
+    return task;
+  }
+
+  // A task of fracht commands with JSON messages that no command of its own stands for.
+  createSteps(program: string, name: string, directory: string, steps: readonly RunStep[]): vscode.Task {
+    const folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(directory));
+    const task = new vscode.Task(
+      { type: TASK_TYPE, command: 'build' },
+      folder ?? vscode.TaskScope.Workspace,
+      name,
+      TASK_TYPE,
+      this.messages.execution({ program, steps, workingDirectory: directory, packageDirectory: directory }),
+      [],
+    );
+    task.group = vscode.TaskGroup.Build;
+    task.presentationOptions = {
+      reveal: vscode.TaskRevealKind.Always,
+      clear: true,
+      panel: vscode.TaskPanelKind.Dedicated,
     };
     return task;
   }
@@ -123,7 +146,7 @@ export class FrachtTasks implements vscode.TaskProvider {
       (request.packageDirectory === undefined
         ? { profile: 'dev' as const }
         : this.selections.get(request.packageDirectory));
-    const steps = messageSteps(request.command, selection, request.extraArgs);
+    const steps = messageSteps(request.command, selection, request.extraArgs, (process.env.NO_COLOR ?? '') === '');
     if (steps !== undefined) {
       return this.messages.execution({
         program,
@@ -135,5 +158,38 @@ export class FrachtTasks implements vscode.TaskProvider {
     return new vscode.ProcessExecution(program, taskArgs(request.command, selection, request.extraArgs), {
       cwd: request.workingDirectory,
     });
+  }
+}
+
+// Runs the task and waits for its end; the exit code, or undefined if it had none. It waits for
+// the task to end, not only its process, so that the next task can start at once.
+export async function executeAndWait(task: vscode.Task): Promise<number | undefined> {
+  // A short process can end before executeTask resolves, so the listeners start first.
+  const exitCodes = new Map<vscode.TaskExecution, number | undefined>();
+  const ended: vscode.TaskExecution[] = [];
+  let report: ((execution: vscode.TaskExecution) => void) | undefined;
+  const listeners = [
+    vscode.tasks.onDidEndTaskProcess((event) => {
+      exitCodes.set(event.execution, event.exitCode);
+    }),
+    vscode.tasks.onDidEndTask((event) => {
+      ended.push(event.execution);
+      report?.(event.execution);
+    }),
+  ];
+  try {
+    const execution = await vscode.tasks.executeTask(task);
+    return await new Promise((resolve) => {
+      report = (candidate): void => {
+        if (candidate === execution) {
+          resolve(exitCodes.get(execution));
+        }
+      };
+      ended.forEach(report);
+    });
+  } finally {
+    for (const listener of listeners) {
+      listener.dispose();
+    }
   }
 }
