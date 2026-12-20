@@ -11,7 +11,14 @@ import {
 import { serverGaveUpMessage, serverStartFailedMessage, statusMessage } from './core/messages';
 import { frachtHome, servedFilePatterns, type FilePattern } from './core/servedFiles';
 import { summarize, type ServerState } from './core/statusSummary';
+import { compilerTextProblems } from './buildProblems';
+import { FrachtCommands } from './commands';
+import { CompileCommands } from './compileCommands';
 import { editorDocumentSelector, LanguageServer } from './languageServer';
+import { PackageIndex } from './packageIndex';
+import { SelectionStatus } from './selectionStatus';
+import { SelectionStore } from './selectionStore';
+import { FrachtTasks, TASK_TYPE } from './tasks';
 import { Notifier, RESTART_COMMAND } from './notifier';
 import { isExecutableFile, runCommand } from './process';
 
@@ -22,11 +29,17 @@ export interface Snapshot {
   readonly server: ServerState;
   readonly messages: readonly string[];
   readonly checks: number;
+  readonly packages: readonly string[];
+  readonly currentPackage: string | undefined;
+  readonly selectionStatus: string | undefined;
+  readonly compileCommandsRuns: number;
+  readonly compileCommandsFailures: Readonly<Record<string, string>>;
 }
 
 // What `activate` returns. The integration tests read it; nothing else should rely on it.
 export interface FrachtApi {
   snapshot(): Snapshot;
+  dependencyNames(packageDirectory: string): Promise<string[]>;
 }
 
 export class FrachtExtension implements vscode.Disposable {
@@ -34,6 +47,10 @@ export class FrachtExtension implements vscode.Disposable {
   private readonly notifier: Notifier;
   private readonly server: LanguageServer;
   private readonly statusItem: vscode.LanguageStatusItem;
+  private readonly packages: PackageIndex;
+  private readonly compileCommands: CompileCommands;
+  private readonly selectionStatus: SelectionStatus;
+  private readonly commands: FrachtCommands;
   private readonly files: readonly FilePattern[];
   private readonly workingDirectory: string | undefined;
   private readonly disposables: { dispose(): unknown }[] = [];
@@ -42,7 +59,7 @@ export class FrachtExtension implements vscode.Disposable {
   private disposed = false;
   private queue: Promise<void> = Promise.resolve();
 
-  constructor() {
+  constructor(workspaceState: vscode.Memento) {
     this.log = vscode.window.createOutputChannel('fracht', { log: true });
     this.notifier = new Notifier(this.log);
     this.server = new LanguageServer(this.log, {
@@ -63,10 +80,32 @@ export class FrachtExtension implements vscode.Disposable {
     this.statusItem.name = 'fracht';
     this.updateStatusItem();
 
+    const program = (): string | undefined => (this.status?.kind === 'ready' ? this.status.program : undefined);
+    this.packages = new PackageIndex(this.log);
+    const selections = new SelectionStore(workspaceState);
+    this.compileCommands = new CompileCommands(this.log, program, this.packages, selections, workspaceState);
+    this.selectionStatus = new SelectionStatus(this.packages, selections, this.compileCommands);
+    const tasks = new FrachtTasks(program, this.packages, selections, compilerTextProblems);
+    this.commands = new FrachtCommands(
+      program,
+      () => {
+        this.explainMissingFracht();
+      },
+      this.packages,
+      selections,
+      tasks,
+    );
+
     this.disposables.push(
       this.log,
       this.statusItem,
       this.server,
+      this.packages,
+      selections,
+      this.compileCommands,
+      this.selectionStatus,
+      this.commands,
+      vscode.tasks.registerTaskProvider(TASK_TYPE, tasks),
       vscode.commands.registerCommand(RESTART_COMMAND, () => this.restart()),
       vscode.workspace.onDidChangeConfiguration((event) => {
         if (event.affectsConfiguration('fracht.path')) {
@@ -77,8 +116,10 @@ export class FrachtExtension implements vscode.Disposable {
       vscode.workspace.onDidGrantWorkspaceTrust(() => {
         this.log.info('The workspace is trusted now; its value of fracht.path counts.');
         void this.enqueueRefresh();
+        this.compileCommands.refreshMissing();
       }),
     );
+    void this.packages.scan();
     void this.enqueueRefresh();
   }
 
@@ -88,8 +129,25 @@ export class FrachtExtension implements vscode.Disposable {
       server: this.server.currentState,
       messages: [...this.notifier.shownMessages],
       checks: this.checks,
+      packages: this.packages.packages,
+      currentPackage: this.packages.current,
+      selectionStatus: this.selectionStatus.text,
+      compileCommandsRuns: this.compileCommands.state.runs,
+      compileCommandsFailures: Object.fromEntries(this.compileCommands.state.failures),
     }),
+    dependencyNames: (packageDirectory) => this.commands.dependencyNames(packageDirectory),
   };
+
+  private explainMissingFracht(): void {
+    const message = this.status === undefined ? undefined : statusMessage(this.status);
+    this.notifier.show(
+      message ?? {
+        severity: 'warning',
+        text: 'fracht is still being looked for. Try again in a moment.',
+        actions: [],
+      },
+    );
+  }
 
   dispose(): void {
     this.disposed = true;
@@ -129,6 +187,7 @@ export class FrachtExtension implements vscode.Disposable {
       this.notifier.showOnce(message);
     }
     this.updateStatusItem();
+    this.compileCommands.refreshMissing();
     if (status.kind === 'ready') {
       await this.server.start({
         command: { program: status.program, args: ['lsp'] },

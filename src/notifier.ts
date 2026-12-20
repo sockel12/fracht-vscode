@@ -38,6 +38,14 @@ export class Notifier {
     });
   }
 
+  // For a message the user asked for by starting something: shown every time.
+  show(message: UserMessage): void {
+    this.history.push(message.text);
+    this.present(message).catch((error: unknown) => {
+      this.log.error(`The action of a message failed: ${error instanceof Error ? error.message : String(error)}`);
+    });
+  }
+
   forget(): void {
     this.shown.clear();
   }

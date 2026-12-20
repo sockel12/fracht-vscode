@@ -4,7 +4,6 @@ import {
   ErrorAction,
   LanguageClient,
   State,
-  TransportKind,
   type DocumentSelector,
   type LanguageClientOptions,
   type ServerOptions,
@@ -115,10 +114,10 @@ export class LanguageServer implements vscode.Disposable {
   }
 
   private createClient(launch: ServerLaunch): QuietLanguageClient {
+    // No transport: with one, the client appends --stdio, which fracht lsp rejects.
     const serverOptions: ServerOptions = {
       command: launch.command.program,
       args: [...launch.command.args],
-      transport: TransportKind.stdio,
       options: launch.workingDirectory === undefined ? {} : { cwd: launch.workingDirectory },
     };
     const clientOptions: LanguageClientOptions = {
