@@ -21,7 +21,7 @@ export function isCodeFile(file: string): boolean {
   return SOURCE_EXTENSIONS.has(extension) || HEADER_EXTENSIONS.has(extension);
 }
 
-function isInside(directory: string, file: string): boolean {
+export function isInside(directory: string, file: string): boolean {
   const relative = path.relative(directory, file);
   return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
 }

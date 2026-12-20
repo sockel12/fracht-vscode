@@ -118,8 +118,9 @@ export class FrachtTasks implements vscode.TaskProvider {
     return task;
   }
 
-  // A task of fracht commands with JSON messages that no command of its own stands for.
-  createSteps(program: string, name: string, directory: string, steps: readonly RunStep[]): vscode.Task {
+  // A task of fracht commands with JSON messages that no command of its own stands for. A quiet one
+  // does not open the terminal panel; its problems still reach the Problems view.
+  createSteps(program: string, name: string, directory: string, steps: readonly RunStep[], quiet = false): vscode.Task {
     const folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(directory));
     const task = new vscode.Task(
       { type: TASK_TYPE, command: 'build' },
@@ -131,7 +132,7 @@ export class FrachtTasks implements vscode.TaskProvider {
     );
     task.group = vscode.TaskGroup.Build;
     task.presentationOptions = {
-      reveal: vscode.TaskRevealKind.Always,
+      reveal: quiet ? vscode.TaskRevealKind.Silent : vscode.TaskRevealKind.Always,
       clear: true,
       panel: vscode.TaskPanelKind.Dedicated,
     };
@@ -162,8 +163,9 @@ export class FrachtTasks implements vscode.TaskProvider {
 }
 
 // Runs the task and waits for its end; the exit code, or undefined if it had none. It waits for
-// the task to end, not only its process, so that the next task can start at once.
-export async function executeAndWait(task: vscode.Task): Promise<number | undefined> {
+// the task to end, not only its process, so that the next task can start at once. A cancellation
+// ends the task.
+export async function executeAndWait(task: vscode.Task, token?: vscode.CancellationToken): Promise<number | undefined> {
   // A short process can end before executeTask resolves, so the listeners start first.
   const exitCodes = new Map<vscode.TaskExecution, number | undefined>();
   const ended: vscode.TaskExecution[] = [];
@@ -179,6 +181,16 @@ export async function executeAndWait(task: vscode.Task): Promise<number | undefi
   ];
   try {
     const execution = await vscode.tasks.executeTask(task);
+    if (token !== undefined) {
+      listeners.push(
+        token.onCancellationRequested(() => {
+          execution.terminate();
+        }),
+      );
+      if (token.isCancellationRequested) {
+        execution.terminate();
+      }
+    }
     return await new Promise((resolve) => {
       report = (candidate): void => {
         if (candidate === execution) {

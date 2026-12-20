@@ -1,0 +1,83 @@
+name: Release
+
+# A tag `v<version>` runs CI and leaves a draft release with the .vsix that CI
+# packaged. Nothing is public until a person publishes the draft; that starts
+# publish.yml.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Check the version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check that the tag names the version in package.json and CHANGELOG.md
+        id: version
+        run: |
+          version=$(jq --raw-output .version package.json)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::the tag is $GITHUB_REF_NAME, but package.json says version $version; tag v$version instead, or change the version in a pull request first"
+            exit 1
+          fi
+          if ! grep --quiet --extended-regexp "^## $version - [0-9]{4}-[0-9]{2}-[0-9]{2}\$" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no heading \"## $version - <yyyy-mm-dd>\"; add it with the date of the release in a pull request first"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  ci:
+    name: CI
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  draft:
+    name: Draft release
+    needs: [version, ci]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: fracht-vsix
+          path: release
+      - name: Name the package after its version and check it
+        working-directory: release
+        run: |
+          mv fracht.vsix "fracht-$VERSION.vsix"
+          packaged=$(unzip -p "fracht-$VERSION.vsix" extension/package.json | jq --raw-output .version)
+          if [ "$packaged" != "$VERSION" ]; then
+            echo "::error::the package says version $packaged, but the tag is $GITHUB_REF_NAME"
+            exit 1
+          fi
+          sha256sum "fracht-$VERSION.vsix" > SHA256SUMS
+      # Lets anyone check that the package was built by this workflow from this commit:
+      # gh attestation verify fracht-<version>.vsix --repo sockel12/fracht-vscode
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/fracht-${{ needs.version.outputs.version }}.vsix
+      - name: Create the draft with the package, its checksum and the changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          awk -v heading="## $VERSION - " '
+            index($0, heading) == 1 { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+            --title "fracht for VS Code $VERSION" --notes-file notes.md \
+            "release/fracht-$VERSION.vsix" release/SHA256SUMS

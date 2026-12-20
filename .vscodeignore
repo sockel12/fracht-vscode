@@ -1,8 +1,10 @@
 **
 !dist/extension.js
 !syntaxes/*.json
+!images/icon.png
 !package.json
 !README.md
+!CHANGELOG.md
 !LICENSE_APACHE.txt
 !LICENSE_MIT.txt
 !LICENSE_THIRD_PARTY.txt

@@ -158,10 +158,16 @@ export function messageSteps(
   }
 }
 
-// Builds one test program, for the debugger.
-export function testBuildStep(selection: Selection, testName: string): RunStep {
+// Builds the test programs: for the debugger one of them, for the Testing view all of them.
+export function testBuildStep(selection: Selection, testName?: string): RunStep {
   return {
-    args: ['test', '--no-run', ...MESSAGE_FORMAT, ...selectionArgs('test', selection), '--test', testName],
+    args: [
+      'test',
+      '--no-run',
+      ...MESSAGE_FORMAT,
+      ...selectionArgs('test', selection),
+      ...(testName === undefined ? [] : ['--test', testName]),
+    ],
     messages: { kind: 'build', source: 'fracht test' },
   };
 }

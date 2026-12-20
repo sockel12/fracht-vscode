@@ -10,3 +10,11 @@ export function sample(name: string): string[] {
     .split('\n')
     .filter((line) => line !== '');
 }
+
+// What test programs with each googletest that fracht 0.4.0 embeds printed on macOS (Apple clang
+// 21). Written by scripts/googletest-samples.mjs; the package directory became /home/you/cxx<std>.
+export const GOOGLETEST_VERSIONS = ['1.8.1', '1.12.1', '1.16.0', '1.18.0'] as const;
+
+export function googletestSample(version: string, file: string): string {
+  return readFileSync(path.join(SAMPLES, '..', 'googletest', version, file), 'utf8');
+}

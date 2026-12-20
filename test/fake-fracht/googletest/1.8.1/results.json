@@ -1,0 +1,31 @@
+{
+  "cxxStd": "98",
+  "version": "1.8.1",
+  "results": [
+    {
+      "file": "list",
+      "exitCode": 0,
+      "signal": null
+    },
+    {
+      "file": "list-json",
+      "exitCode": 0,
+      "signal": null
+    },
+    {
+      "file": "run",
+      "exitCode": 1,
+      "signal": null
+    },
+    {
+      "file": "filtered",
+      "exitCode": 1,
+      "signal": null
+    },
+    {
+      "file": "crash",
+      "exitCode": null,
+      "signal": "SIGABRT"
+    }
+  ]
+}

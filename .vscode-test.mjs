@@ -1,6 +1,6 @@
 import { defineConfig } from '@vscode/test-cli';
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -65,6 +65,7 @@ function environment(name) {
     FRACHT_TEST_WORKSPACE: join(scratch, `${name}-workspace`),
     FRACHT_TEST_REAL: process.env.FRACHT_TEST_FRACHT ? '1' : '',
     FAKE_FRACHT_CALLS: join(scratch, `${name}-calls.jsonl`),
+    FAKE_GTEST_CALLS: join(scratch, `${name}-test-program-calls.jsonl`),
     FRACHT_TEST_DEBUG_SESSIONS: join(scratch, `${name}-debug-sessions.jsonl`),
   };
 }
@@ -112,6 +113,42 @@ if (process.env.FRACHT_TEST_FRACHT) {
     workspaceFolder: join(packages, 'hello'),
     env: environment('real'),
     launchArgs: profile('real', join(profiles, 'real-extensions')),
+  });
+}
+
+// With a real fracht, also a run of the Testing view in two packages that it creates: one with
+// the newest googletest that fracht embeds (C++17) and one with the oldest (C++98), each with the
+// tests of the googletest samples. With FRACHT_TEST_REAL_DEBUGGERS, it debugs a test with the first
+// debugger named there.
+if (process.env.FRACHT_TEST_FRACHT) {
+  const packages = join(scratch, 'real-tests');
+  mkdirSync(packages, { recursive: true });
+  for (const [name, standard] of [
+    ['new17', '17'],
+    ['old98', '98'],
+  ]) {
+    execFileSync(process.env.FRACHT_TEST_FRACHT, ['new', name, '--vcs', 'none'], { cwd: packages, stdio: 'inherit' });
+    const manifest = join(packages, name, 'Fracht.toml');
+    writeFileSync(manifest, readFileSync(manifest, 'utf8').replace(/^cxx-std = .*$/m, `cxx-std = "${standard}"`));
+    rmSync(join(packages, name, 'tests', `${name}_test.cpp`));
+    cpSync(
+      join(import.meta.dirname, 'test', 'fixtures', 'googletest', 'sample_test.cpp'),
+      join(packages, name, 'tests', 'sample_test.cpp'),
+    );
+  }
+  const [debuggerName] = (process.env.FRACHT_TEST_REAL_DEBUGGERS ?? '').split(',').filter((name) => name !== '');
+  configurations.push({
+    ...common,
+    label: 'real-tests',
+    files: 'out/test/real-tests/**/*.test.js',
+    workspaceFolder: packages,
+    env: { ...environment('real-tests'), FRACHT_TEST_DEBUGGER: debuggerName ?? '' },
+    launchArgs: profile(
+      'real-tests',
+      debuggerName === undefined
+        ? join(profiles, 'real-tests-extensions')
+        : join(import.meta.dirname, '.vscode-test', 'debugger-extensions', debuggerName),
+    ),
   });
 }
 
