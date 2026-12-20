@@ -5,10 +5,15 @@
 //   FAKE_FRACHT_CALLS    a file that gets one JSON line { args, cwd } per command other than
 //                        `--version` and `lsp`
 // The language server reports every key in [package] that fracht does not know, and lists
-// tables and keys as document symbols. `build` and `test` print compiler messages about
-// src/main.cpp and fail; `compdb` writes build/compile_commands.json, or fails while the
-// manifest has the line `fail-compdb = true`; `new` creates a package directory.
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+// tables and keys as document symbols. `build`, `test --no-run` and `tidy` replay what a real
+// fracht printed (samples/, written by scripts/message-samples.mjs), with the sample's package
+// directory replaced by the current one; `fake-fracht.json` in that directory picks the samples
+// per command, such as { "build": ["warning", "template-error"] }, and the sample `slow` starts a
+// compiler stand-in, writes both process ids to build/fake-slow.json and waits to be stopped.
+// `compdb` writes build/compile_commands.json, or fails while the manifest has the line
+// `fail-compdb = true`; `clean` forgets the earlier runs (and leaves build/ to the other tests); `new` creates a package directory.
+import { spawn } from 'node:child_process';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 
 const version = process.env.FAKE_FRACHT_VERSION ?? '0.4.0';
@@ -173,18 +178,109 @@ function serve(): void {
   process.stdin.on('end', () => process.exit(0));
 }
 
-// Absolute paths, as fracht gives the compiler absolute paths of the package's sources.
-function compilerMessages(cwd: string): string {
-  const source = readdirSync(path.join(cwd, 'src')).sort()[0] ?? 'main.cpp';
-  const main = path.join(cwd, 'src', source);
-  return [
-    `${main}:3:10: error: use of undeclared identifier 'y'`,
-    '    3 |   return y;',
-    '      |          ^',
-    `${main}:1:11: warning: unused parameter 'x' [-Wunused-parameter]`,
-    `${main}:5:6: note: candidate function`,
-    '',
-  ].join('\n');
+const SAMPLES = path.join(__dirname, '..', '..', '..', 'test', 'fake-fracht', 'samples');
+// The package directory of a sample: the scratch directory of scripts/message-samples.mjs became /home/you.
+const SAMPLE_DIRECTORY = /\/home\/you\/[^/\s:]+/g;
+
+function relocate(value: unknown, directory: string): unknown {
+  if (typeof value === 'string') {
+    return value.replaceAll(SAMPLE_DIRECTORY, directory);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item: unknown) => relocate(item, directory));
+  }
+  if (typeof value === 'object' && value !== null) {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, relocate(item, directory)]));
+  }
+  return value;
+}
+
+export function sampleLines(name: string, directory: string): string[] {
+  return readFileSync(path.join(SAMPLES, `${name}.jsonl`), 'utf8')
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => JSON.stringify(relocate(JSON.parse(line), directory)));
+}
+
+function sampleProgress(name: string, directory: string): string {
+  const text = readFileSync(path.join(SAMPLES, `${name}.stderr`), 'utf8');
+  return text.replaceAll(SAMPLE_DIRECTORY, directory);
+}
+
+function chosenSamples(cwd: string, command: string, fallback: readonly string[]): readonly string[] {
+  const file = path.join(cwd, 'fake-fracht.json');
+  if (!existsSync(file)) {
+    return fallback;
+  }
+  const chosen = field(JSON.parse(readFileSync(file, 'utf8')), command);
+  return Array.isArray(chosen) && chosen.every((name) => typeof name === 'string') ? chosen : fallback;
+}
+
+function waitToBeStopped(cwd: string): void {
+  // Stands in for a compiler that fracht started: the same process group, a process of its own.
+  const compiler = spawn('/bin/sleep', ['300'], { stdio: 'ignore' });
+  mkdirSync(path.join(cwd, 'build'), { recursive: true });
+  writeFileSync(
+    path.join(cwd, 'build', 'fake-slow.json'),
+    JSON.stringify({ fracht: process.pid, compiler: compiler.pid }),
+  );
+  setInterval(() => undefined, 60_000);
+}
+
+// Replays the samples: their messages as one run, ending with the last sample's build-finished.
+function replay(cwd: string, command: string, samples: readonly string[], json: boolean): number {
+  let success = true;
+  for (const name of samples) {
+    if (name === 'slow') {
+      waitToBeStopped(cwd);
+      return -1;
+    }
+    process.stderr.write(sampleProgress(name, cwd));
+    for (const line of sampleLines(name, cwd)) {
+      const message: unknown = JSON.parse(line);
+      if (field(message, 'reason') === 'build-finished') {
+        success = success && field(message, 'success') === true;
+        continue;
+      }
+      if (json) {
+        process.stdout.write(`${line}\n`);
+      } else {
+        const text = field(message, 'rendered') ?? field(message, 'text');
+        const fracht = field(message, 'message');
+        process.stderr.write(
+          typeof text === 'string' ? text : `${String(field(message, 'severity'))}: ${String(fracht)}\n`,
+        );
+      }
+    }
+  }
+  if (json) {
+    process.stdout.write(`${JSON.stringify({ reason: 'build-finished', success })}\n`);
+  }
+  mkdirSync(path.join(cwd, 'build'), { recursive: true });
+  writeFileSync(path.join(cwd, 'build', `fake-${command}-runs`), '');
+  return success ? 0 : 1;
+}
+
+function build(cwd: string, args: readonly string[]): number {
+  const json = args.includes('--message-format');
+  const [command = 'build'] = args;
+  if (command === 'test' && !args.includes('--no-run')) {
+    if (json) {
+      process.stderr.write('error: the following required arguments were not provided:\n  --no-run\n');
+      return 2;
+    }
+    process.stderr.write(`     Running build/dev/bin/${path.basename(cwd)}-tests\n`);
+    process.stdout.write('all tests passed\n');
+    return 0;
+  }
+  const again = existsSync(path.join(cwd, 'build', `fake-${command}-runs`));
+  const fallback = { build: [again ? 'warning-again' : 'warning'], test: ['test-no-run'], tidy: ['tidy'] };
+  const samples = chosenSamples(
+    cwd,
+    command,
+    command === 'test' ? fallback.test : command === 'tidy' ? fallback.tidy : fallback.build,
+  );
+  return replay(cwd, command, samples, json);
 }
 
 function compdb(cwd: string): number {
@@ -208,10 +304,14 @@ function run(args: readonly string[]): number {
   switch (args[0]) {
     case 'build':
     case 'test':
-      process.stdout.write(`   Compiling ${path.basename(cwd)}\n`);
-      process.stderr.write(compilerMessages(cwd));
-      process.stderr.write('error: 1 step failed\n');
-      return 1;
+    case 'tidy':
+      return build(cwd, args);
+    case 'clean':
+      for (const marker of ['build', 'test', 'tidy']) {
+        rmSync(path.join(cwd, 'build', `fake-${marker}-runs`), { force: true });
+      }
+      process.stderr.write(`     Removed ${path.join(cwd, 'build')}\n`);
+      return 0;
     case 'compdb':
       return compdb(cwd);
     case 'new': {
@@ -242,7 +342,10 @@ function main(args: readonly string[]): void {
     }
     serve();
   } else {
-    process.exitCode = run(args);
+    const exitCode = run(args);
+    if (exitCode >= 0) {
+      process.exitCode = exitCode;
+    }
   }
 }
 
