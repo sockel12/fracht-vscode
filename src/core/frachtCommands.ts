@@ -21,7 +21,7 @@ export const TASK_COMMANDS = [
 export type TaskCommand = (typeof TASK_COMMANDS)[number];
 
 // Commands that need input first; they run as tasks too, but are not offered in the task list.
-export const INPUT_COMMANDS = ['add', 'remove', 'new', 'init'] as const;
+export const INPUT_COMMANDS = ['add', 'remove', 'new', 'init', 'run'] as const;
 
 export type FrachtCommand = TaskCommand | (typeof INPUT_COMMANDS)[number];
 
@@ -58,6 +58,7 @@ const INFO: Record<FrachtCommand, TaskCommandInfo> = {
   remove: { label: 'remove a dependency', args: ['remove'], profile: false, target: false },
   new: { label: 'new package', args: ['new'], profile: false, target: false },
   init: { label: 'init', args: ['init'], profile: false, target: false },
+  run: { label: 'run', args: ['run'], profile: true, target: true },
 };
 
 export function isFrachtCommand(value: unknown): value is FrachtCommand {
@@ -155,6 +156,28 @@ export function messageSteps(
     default:
       return undefined;
   }
+}
+
+// Builds one test program, for the debugger.
+export function testBuildStep(selection: Selection, testName: string): RunStep {
+  return {
+    args: ['test', '--no-run', ...MESSAGE_FORMAT, ...selectionArgs('test', selection), '--test', testName],
+    messages: { kind: 'build', source: 'fracht test' },
+  };
+}
+
+// The arguments after `fracht run` and the selection: `--bin` also with one program, so that the
+// task names what it runs.
+export function runArgs(programName: string, programArgs: readonly string[]): string[] {
+  return ['--bin', programName, ...(programArgs.length === 0 ? [] : ['--', ...programArgs])];
+}
+
+export function metadataArgs(selection: Selection): string[] {
+  return [
+    'metadata',
+    ...(selection.profile === 'release' ? ['--release'] : []),
+    ...(selection.target === undefined ? [] : ['--target', selection.target]),
+  ];
 }
 
 // What the background refresh of compile_commands.json runs. --offline: nobody asked for it, so it

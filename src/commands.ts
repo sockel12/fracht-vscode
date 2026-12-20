@@ -14,7 +14,7 @@ import { checkTarget, type Profile } from './core/selection';
 import type { PackageIndex } from './packageIndex';
 import { SELECTION_MENU_COMMAND } from './selectionStatus';
 import type { SelectionStore } from './selectionStore';
-import type { FrachtTasks, TaskRequest } from './tasks';
+import { executeAndWait, type FrachtTasks, type TaskRequest } from './tasks';
 
 export const TASK_COMMAND_IDS: Record<TaskCommand, string> = {
   build: 'fracht.build',
@@ -102,28 +102,8 @@ export class FrachtCommands implements vscode.Disposable {
     return this.run(program, { command, workingDirectory: directory, packageDirectory: directory, extraArgs });
   }
 
-  private async run(program: string, request: TaskRequest): Promise<number | undefined> {
-    const task = this.tasks.create(program, request, this.packages.packages.length > 1);
-    // A short process can end before executeTask resolves, so the listener starts first.
-    const ended: vscode.TaskProcessEndEvent[] = [];
-    let report: ((event: vscode.TaskProcessEndEvent) => void) | undefined;
-    const listener = vscode.tasks.onDidEndTaskProcess((event) => {
-      ended.push(event);
-      report?.(event);
-    });
-    try {
-      const execution = await vscode.tasks.executeTask(task);
-      return await new Promise((resolve) => {
-        report = (event): void => {
-          if (event.execution === execution) {
-            resolve(event.exitCode);
-          }
-        };
-        ended.forEach(report);
-      });
-    } finally {
-      listener.dispose();
-    }
+  private run(program: string, request: TaskRequest): Promise<number | undefined> {
+    return executeAndWait(this.tasks.create(program, request, this.packages.packages.length > 1));
   }
 
   private async addDependency(name: unknown, requirement: unknown, dev: unknown): Promise<number | undefined> {

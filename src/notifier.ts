@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { DEBUGGER_SEARCH } from './core/debugging';
 import { INSTALLATION_URL, type MessageAction, type UserMessage } from './core/messages';
 
 const ACTION_TITLES: Record<MessageAction, string> = {
@@ -6,6 +7,8 @@ const ACTION_TITLES: Record<MessageAction, string> = {
   'open-setting': 'Open Setting',
   'show-output': 'Show Output',
   'restart-server': 'Restart Language Server',
+  'show-debuggers': 'Show Debuggers',
+  'open-debugger-setting': 'Open Setting',
 };
 
 export const RESTART_COMMAND = 'fracht.restartLanguageServer';
@@ -67,6 +70,12 @@ export class Notifier {
         break;
       case 'restart-server':
         await vscode.commands.executeCommand(RESTART_COMMAND);
+        break;
+      case 'show-debuggers':
+        await vscode.commands.executeCommand('workbench.extensions.search', DEBUGGER_SEARCH);
+        break;
+      case 'open-debugger-setting':
+        await vscode.commands.executeCommand('workbench.action.openSettings', 'fracht.debug.debugger');
         break;
       case undefined:
         break;

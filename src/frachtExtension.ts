@@ -16,7 +16,9 @@ import { FrachtCommands } from './commands';
 import { CompileCommands } from './compileCommands';
 import { editorDocumentSelector, LanguageServer } from './languageServer';
 import { MessageTasks } from './messageTasks';
+import { LaunchStore } from './launchStore';
 import { PackageIndex } from './packageIndex';
+import { RunAndDebug } from './runAndDebug';
 import { SelectionStatus } from './selectionStatus';
 import { SelectionStore } from './selectionStore';
 import { FrachtTasks, TASK_TYPE } from './tasks';
@@ -103,6 +105,18 @@ export class FrachtExtension implements vscode.Disposable {
       selections,
       tasks,
     );
+    const runAndDebug = new RunAndDebug(
+      this.log,
+      this.notifier,
+      program,
+      () => {
+        this.explainMissingFracht();
+      },
+      this.packages,
+      selections,
+      tasks,
+      new LaunchStore(workspaceState),
+    );
 
     this.disposables.push(
       this.log,
@@ -115,6 +129,7 @@ export class FrachtExtension implements vscode.Disposable {
       problems,
       this.messageTasks,
       this.commands,
+      runAndDebug,
       vscode.tasks.registerTaskProvider(TASK_TYPE, tasks),
       vscode.commands.registerCommand(RESTART_COMMAND, () => this.restart()),
       vscode.workspace.onDidChangeConfiguration((event) => {

@@ -1,0 +1,78 @@
+import type { ProcessResult } from './discovery';
+import { parseMetadata, type Metadata } from './metadata';
+
+export type ExecutableKind = 'program' | 'test';
+
+export interface Executable {
+  readonly kind: ExecutableKind;
+  readonly name: string;
+  readonly path: string;
+}
+
+export function executableKey(executable: Pick<Executable, 'kind' | 'name'>): string {
+  return `${executable.kind}:${executable.name}`;
+}
+
+export function executables(metadata: Metadata, withTests: boolean): Executable[] {
+  return [
+    ...metadata.programs.map((program) => ({ kind: 'program' as const, name: program.name, path: program.path })),
+    ...(withTests ? metadata.tests.map((test) => ({ kind: 'test' as const, name: test.name, path: test.path })) : []),
+  ];
+}
+
+export function findExecutable(metadata: Metadata, kind: ExecutableKind, name: string): Executable | undefined {
+  return executables(metadata, true).find((candidate) => candidate.kind === kind && candidate.name === name);
+}
+
+// The last one chosen first, the others in fracht's order.
+export function orderByLast<T extends Pick<Executable, 'kind' | 'name'>>(
+  items: readonly T[],
+  last: string | undefined,
+): T[] {
+  const index = items.findIndex((item) => executableKey(item) === last);
+  const chosen = items[index];
+  return chosen === undefined ? [...items] : [chosen, ...items.filter((_, other) => other !== index)];
+}
+
+// In fracht's words, from `fracht run` and `fracht test`.
+export function noProgramMessage(packageName: string): string {
+  return `package \`${packageName}\` has no program to run: add src/main.cpp or src/bin/<name>.cpp to get one; Fracht.toml needs no change.`;
+}
+
+export function nothingToDebugMessage(packageName: string): string {
+  return `package \`${packageName}\` has no program and no tests to debug: add src/main.cpp, src/bin/<name>.cpp or a source file to tests/ to get one; Fracht.toml needs no change.`;
+}
+
+export function unknownExecutableMessage(
+  packageName: string,
+  kind: ExecutableKind,
+  name: string,
+  known: readonly Executable[],
+): string {
+  const what = kind === 'program' ? 'program' : 'test program';
+  const names = known.filter((candidate) => candidate.kind === kind).map((candidate) => candidate.name);
+  return `package \`${packageName}\` has no ${what} \`${name}\`; its ${what}s: ${names.length === 0 ? 'none' : names.join(', ')}.`;
+}
+
+export type MetadataOutcome =
+  { readonly ok: true; readonly metadata: Metadata } | { readonly ok: false; readonly message: string };
+
+export function readMetadataResult(directory: string, result: ProcessResult): MetadataOutcome {
+  if (result.kind === 'spawn-failed') {
+    return { ok: false, message: `\`fracht metadata\` could not be started in ${directory}: ${result.message}.` };
+  }
+  if (result.exitCode !== 0) {
+    const reason = firstLines(result.stderr) ?? `it exited with code ${String(result.exitCode ?? result.signal)}`;
+    return { ok: false, message: `\`fracht metadata\` failed in ${directory}: ${reason}` };
+  }
+  const parsed = parseMetadata(result.stdout);
+  return parsed.ok ? parsed : { ok: false, message: `In ${directory}, ${parsed.error.message}.` };
+}
+
+function firstLines(text: string): string | undefined {
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+  return lines.length === 0 ? undefined : lines.slice(0, 3).join(' ');
+}
