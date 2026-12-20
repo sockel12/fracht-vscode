@@ -88,6 +88,7 @@ export function taskArgs(command: FrachtCommand, selection: Selection, extra: re
 export interface RunStep {
   readonly args: readonly string[];
   readonly messages?: { readonly kind: ProblemKind; readonly source: string };
+  readonly environment?: Readonly<Record<string, string>>;
 }
 
 const MESSAGE_FORMAT = ['--message-format', 'json'];
@@ -118,6 +119,9 @@ export function testBuildArgs(args: readonly string[]): string[] {
   return kept;
 }
 
+// googletest leaves out its colors when it writes to a pipe, as it does in these tasks.
+const GTEST_COLOR = { GTEST_COLOR: 'yes' };
+
 // The commands a task runs, for the commands whose problems come from fracht's JSON messages;
 // undefined for the others, which run as they are. `fracht test` gives no JSON while the tests
 // write to standard output, so its task first builds the tests with JSON and then runs them.
@@ -125,6 +129,7 @@ export function messageSteps(
   command: FrachtCommand,
   selection: Selection,
   extra: readonly string[] = [],
+  color = true,
 ): RunStep[] | undefined {
   const options = selectionArgs(command, selection);
   switch (command) {
@@ -145,7 +150,7 @@ export function messageSteps(
           args: ['test', '--no-run', ...MESSAGE_FORMAT, ...options, ...testBuildArgs(extra)],
           messages: { kind: 'build', source: 'fracht test' },
         },
-        { args: taskArgs(command, selection, extra) },
+        { args: taskArgs(command, selection, extra), ...(color ? { environment: GTEST_COLOR } : {}) },
       ];
     default:
       return undefined;

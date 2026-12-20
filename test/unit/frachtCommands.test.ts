@@ -64,8 +64,12 @@ describe('messageSteps', () => {
         args: ['test', '--no-run', '--message-format', 'json', '--release', '--test', 'unit'],
         messages: { kind: 'build', source: 'fracht test' },
       },
-      { args: ['test', '--release', '--test', 'unit', 'Parser.*', '--', '-v'] },
+      { args: ['test', '--release', '--test', 'unit', 'Parser.*', '--', '-v'], environment: { GTEST_COLOR: 'yes' } },
     ]);
+  });
+
+  test("test without colors leaves googletest's own choice", () => {
+    assert.deepEqual(messageSteps('test', { profile: 'dev' }, [], false)?.[1], { args: ['test'] });
   });
 
   test('the other commands run as they are', () => {

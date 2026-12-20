@@ -123,7 +123,7 @@ export class FrachtTasks implements vscode.TaskProvider {
       (request.packageDirectory === undefined
         ? { profile: 'dev' as const }
         : this.selections.get(request.packageDirectory));
-    const steps = messageSteps(request.command, selection, request.extraArgs);
+    const steps = messageSteps(request.command, selection, request.extraArgs, (process.env.NO_COLOR ?? '') === '');
     if (steps !== undefined) {
       return this.messages.execution({
         program,

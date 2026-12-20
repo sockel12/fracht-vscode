@@ -64,7 +64,8 @@ itself, with the words `error`, `warning` and `note` in color.
 - After each build the list is the complete one for the package, including the
   warnings of files that were not compiled again; a fixed warning goes away.
 - **Test** builds the tests with `fracht test --no-run` first, and runs them with
-  `fracht test` when that succeeded, both in one task.
+  `fracht test` when that succeeded, both in one task, with googletest's colors
+  (`GTEST_COLOR=yes`, left out when `NO_COLOR` is set).
 - Lint findings (source `clang-tidy`) and build problems (`fracht build`,
   `fracht test`) are kept apart: a build leaves the lint findings alone, and the
   other way round.
