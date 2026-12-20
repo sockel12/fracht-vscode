@@ -33,12 +33,33 @@ Debugging is tested with stand-ins: `test/stand-in-debugger/` is a tiny extensio
 that the tests install three times, under the ids of CodeLLDB, C/C++ and lldb-dap,
 each with its debug type; it records the configuration it is started with and
 ends the session. The run with Even Better TOML has none of them, for the case of
-no debugger. To debug with real debuggers, copy installed debugger extensions into
-`.vscode-test/debugger-extensions/codelldb/` and `.vscode-test/debugger-extensions/cpptools/`
-(each directory is the extensions directory of its run), and set
-`FRACHT_TEST_REAL_DEBUGGERS=codelldb,cpptools` together with `FRACHT_TEST_FRACHT`:
-`test/real-debugger/` then stops at a breakpoint in `main` and in a test, reads a
-variable and runs to the end, once with each.
+no debugger. To debug with real debuggers, put the debugger extensions into
+`.vscode-test/debugger-extensions/<name>/` for `codelldb`, `cpptools` and `lldb-dap`
+(each directory is the extensions directory of its run): copy installed ones, or
+let `node test/real-debugger/install-debuggers.mjs codelldb,cpptools` install them
+from the Marketplace. Then set `FRACHT_TEST_REAL_DEBUGGERS=codelldb,cpptools` together
+with `FRACHT_TEST_FRACHT`: `test/real-debugger/` stops at a breakpoint in `main` and
+in a test, reads a variable and runs to the end, and checks that the program reads
+standard input from its terminal, once with each.
+
+On Linux, in Docker, all of it runs with one command:
+
+```console
+$ test/real-debugger/docker.sh fracht-0.4.0-aarch64-unknown-linux-musl.tar.gz [codelldb,cpptools,lldb-dap]
+```
+
+It builds the image `fracht-vsc-real-debuggers:24.04` (`FRACHT_TEST_UBUNTU=26.04`
+for another Ubuntu) with Node.js, g++, gdb, lldb and what VS Code needs, copies the
+checkout into a container, downloads VS Code and the debugger extensions there, and
+runs the integration tests with the fake fracht, then with the given one and the
+debuggers. With `lldb-dap` the container gets `--security-opt seccomp=unconfined`:
+lldb turns off address space randomization for the program, which Docker's default
+profile refuses. It prints one line per debugger and scenario at the end.
+
+The workflow `real-debuggers.yml` runs it every week on x86_64, for Ubuntu 24.04
+and 26.04, and on pull requests that change the trial or the debugging code. The
+known CodeLLDB crash on the variables of a googletest test counts as expected on
+Linux; the test fails once it no longer crashes.
 
 The Testing view is tested with fake test programs: the fake fracht's `test --no-run` writes,
 for each googletest test program, a small script (`test/fake-fracht/googletest.ts`) that lists
@@ -68,7 +89,7 @@ first in `PATH`; _Extension with the fracht in PATH_ uses yours.
 | `test/unit/`                   | `node:test` tests of the core.                                                                                                                                                                                                                                                                                             |
 | `test/integration/`            | Mocha tests inside VS Code, one or more per feature.                                                                                                                                                                                                                                                                       |
 | `test/stand-in-debugger/`      | The stand-in debugger extension, and `write.ts`, which installs it under an id.                                                                                                                                                                                                                                            |
-| `test/real-debugger/`          | Debugging with real debugger extensions, run only when `FRACHT_TEST_REAL_DEBUGGERS` is set.                                                                                                                                                                                                                                |
+| `test/real-debugger/`          | Debugging with real debugger extensions, run only when `FRACHT_TEST_REAL_DEBUGGERS` is set; the Dockerfile and scripts that run it on Linux.                                                                                                                                                                               |
 | `test/fake-fracht/`            | The fake fracht: answers `--version`, serves a minimal language server over stdio, replays the JSON messages of a real fracht for `build`, `test --no-run` and `tidy`, describes the package for `metadata`, stands in for `run`, writes `compile_commands.json` for `compdb`, and logs every call to `FAKE_FRACHT_CALLS`. |
 | `test/fake-fracht/samples/`    | What fracht 0.4.0 printed with `--message-format json`, for the unit tests and the fake. `node scripts/message-samples.mjs <fracht> [<g++>]` writes them again.                                                                                                                                                            |
 | `test/real/`                   | Tests against a real fracht, run only when `FRACHT_TEST_FRACHT` is set.                                                                                                                                                                                                                                                    |

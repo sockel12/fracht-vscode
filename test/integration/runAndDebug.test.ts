@@ -1,12 +1,14 @@
 import * as assert from 'node:assert/strict';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { isExecutableFile } from '../../src/process';
 import {
   calls,
   frachtApi,
   openFixture,
   root,
+  SCRATCH,
   waitFor,
   waitForCall,
   waitForSnapshot,
@@ -32,6 +34,25 @@ function sessions(): Record<string, unknown>[] {
 async function nextSession(before: number): Promise<Record<string, unknown>> {
   const session = await waitFor('a debug session of the stand-in', () => sessions()[before]);
   return Object.fromEntries(Object.entries(session).filter(([key]) => !key.startsWith('__')));
+}
+
+// The extension looks for gdb in the PATH of the extension host, which it shares with the tests.
+async function withGdb<T>(present: boolean, body: () => Thenable<T>): Promise<T> {
+  const saved = process.env.PATH ?? '';
+  const directories = saved.split(path.delimiter).filter((d) => !isExecutableFile(path.join(d, 'gdb')));
+  if (present) {
+    const fake = path.join(SCRATCH, 'gdb');
+    mkdirSync(fake, { recursive: true });
+    writeFileSync(path.join(fake, 'gdb'), '#!/bin/sh\nexit 1\n');
+    chmodSync(path.join(fake, 'gdb'), 0o755);
+    directories.unshift(fake);
+  }
+  process.env.PATH = directories.join(path.delimiter);
+  try {
+    return await body();
+  } finally {
+    process.env.PATH = saved;
+  }
 }
 
 async function setDebugger(value: string | undefined): Promise<void> {
@@ -161,17 +182,23 @@ suite('debug', () => {
     await openFixture('src/main.cpp');
     const before = sessions().length;
     const callsBefore = calls().length;
-    assert.equal(await vscode.commands.executeCommand('fracht.debug', 'hello'), true);
-    assert.deepEqual(await nextSession(before), {
-      type: 'lldb',
-      request: 'launch',
-      name: 'Debug hello',
-      program: program('hello'),
-      args: [],
-      cwd: root(),
-      env: {},
-      terminal: 'integrated',
-    });
+    assert.equal(await withGdb(true, () => vscode.commands.executeCommand('fracht.debug', 'hello')), true);
+    const common = { request: 'launch', name: 'Debug hello', program: program('hello'), args: [], cwd: root() };
+    assert.deepEqual(
+      await nextSession(before),
+      process.platform === 'darwin'
+        ? { ...common, type: 'lldb', env: {}, terminal: 'integrated' }
+        : {
+            ...common,
+            type: 'cppdbg',
+            environment: [],
+            MIMode: 'gdb',
+            externalConsole: false,
+            setupCommands: [
+              { description: 'Enable pretty-printing for gdb', text: '-enable-pretty-printing', ignoreFailures: true },
+            ],
+          },
+    );
     assert.deepEqual(
       calls()
         .slice(callsBefore)
@@ -181,11 +208,20 @@ suite('debug', () => {
     );
   });
 
+  test('on Linux without gdb, auto takes LLDB DAP before CodeLLDB', async function () {
+    if (process.platform === 'darwin') {
+      this.skip();
+    }
+    const before = sessions().length;
+    assert.equal(await withGdb(false, () => vscode.commands.executeCommand('fracht.debug', 'hello')), true);
+    assert.equal((await nextSession(before)).type, 'lldb-dap');
+  });
+
   test('a test program with C/C++: built with fracht test --no-run', async () => {
     await setDebugger('cpptools');
     const before = sessions().length;
     const callsBefore = calls().length;
-    assert.equal(await vscode.commands.executeCommand('fracht.debug', 'hello', true), true);
+    assert.equal(await withGdb(true, () => vscode.commands.executeCommand('fracht.debug', 'hello', true)), true);
     const session = await nextSession(before);
     assert.equal(session.type, 'cppdbg');
     assert.equal(session.program, program('hello-tests'));
@@ -198,6 +234,24 @@ suite('debug', () => {
     );
   });
 
+  test('C/C++ on Linux without gdb in PATH says so and builds nothing', async function () {
+    if (process.platform === 'darwin') {
+      this.skip();
+    }
+    await setDebugger('cpptools');
+    const messages = await ready();
+    const before = calls().length;
+    assert.equal(await withGdb(false, () => vscode.commands.executeCommand('fracht.debug', 'hello')), false);
+    assert.deepEqual(await messagesSince(messages), [
+      'C/C++ (ms-vscode.cpptools) debugs with gdb on Linux, and no program named gdb is in PATH. Install gdb, or install CodeLLDB or LLDB DAP and set fracht.debug.debugger to auto.',
+    ]);
+    assert.ok(
+      !calls()
+        .slice(before)
+        .some((c) => c.args[0] === 'build'),
+    );
+  });
+
   test('lldb-dap, with the arguments given to Run with Arguments', async () => {
     await setDebugger('lldb-dap');
     const before = sessions().length;
@@ -205,10 +259,12 @@ suite('debug', () => {
     const session = await nextSession(before);
     assert.equal(session.type, 'lldb-dap');
     assert.equal(session.console, 'integratedTerminal');
+    assert.equal(session.runInTerminal, true);
     assert.deepEqual(session.args, ['a', 'b c', 'd']);
   });
 
   test('a configuration of type fracht in launch.json', async () => {
+    await setDebugger('codelldb');
     writeFileSync(
       path.join(root(), '.vscode', 'launch.json'),
       JSON.stringify({

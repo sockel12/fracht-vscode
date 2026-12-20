@@ -20,13 +20,13 @@ export const DEBUGGER_INFO: Readonly<Record<Debugger, DebuggerInfo>> = {
   'lldb-dap': { extension: 'llvm-vs-code-extensions.lldb-dap', title: 'LLDB DAP', type: 'lldb-dap' },
 };
 
-// CodeLLDB first everywhere: it brings its own LLDB, and gives the program the integrated terminal.
-// Many install C/C++ for IntelliSense alone, so it says less about a wish to debug with it; on macOS
-// it also cannot give the program a terminal (lldb-mi), so lldb-dap, which can, comes before it
-// there. On Linux, C/C++ needs gdb, and lldb-dap an lldb-dap program, which few distributions install
-// by default.
+// On macOS, CodeLLDB first: it brings its own LLDB. Many install C/C++ for IntelliSense alone, and
+// it cannot give the program a terminal there (lldb-mi), so lldb-dap, which can, comes before it.
+// On Linux, GCC is the usual compiler and gdb reads its debug information; CodeLLDB's own LLDB 22
+// crashes listing the variables of a googletest test built with GCC (CodeLLDB 1.12.3, Ubuntu 24.04
+// and 26.04), so it comes last. C/C++ is taken only with gdb in PATH.
 export function autoOrder(platform: Platform): readonly Debugger[] {
-  return platform === 'darwin' ? ['codelldb', 'lldb-dap', 'cpptools'] : ['codelldb', 'cpptools', 'lldb-dap'];
+  return platform === 'darwin' ? ['codelldb', 'lldb-dap', 'cpptools'] : ['cpptools', 'lldb-dap', 'codelldb'];
 }
 
 export function readDebuggerSetting(value: unknown): DebuggerSetting {
@@ -36,7 +36,8 @@ export function readDebuggerSetting(value: unknown): DebuggerSetting {
 export type DebuggerChoice =
   | { readonly kind: 'chosen'; readonly debugger: Debugger }
   | { readonly kind: 'none-installed' }
-  | { readonly kind: 'not-installed'; readonly wanted: Debugger };
+  | { readonly kind: 'not-installed'; readonly wanted: Debugger }
+  | { readonly kind: 'needs-gdb' };
 
 export function chooseDebugger(
   setting: DebuggerSetting,
@@ -44,13 +45,16 @@ export function chooseDebugger(
   platform: Platform,
   hasGdb: boolean,
 ): DebuggerChoice {
+  // fracht's configuration names no gdb, so C/C++ takes the one in PATH and fails without it.
+  const usable = (candidate: Debugger): boolean => candidate !== 'cpptools' || platform === 'darwin' || hasGdb;
+  const chosen = (candidate: Debugger): DebuggerChoice =>
+    usable(candidate) ? { kind: 'chosen', debugger: candidate } : { kind: 'needs-gdb' };
   if (setting !== 'auto') {
-    return installed.has(setting) ? { kind: 'chosen', debugger: setting } : { kind: 'not-installed', wanted: setting };
+    return installed.has(setting) ? chosen(setting) : { kind: 'not-installed', wanted: setting };
   }
-  const usable = (candidate: Debugger): boolean =>
-    installed.has(candidate) && (candidate !== 'cpptools' || platform === 'darwin' || hasGdb);
-  const found = autoOrder(platform).find(usable) ?? autoOrder(platform).find((candidate) => installed.has(candidate));
-  return found === undefined ? { kind: 'none-installed' } : { kind: 'chosen', debugger: found };
+  const order = autoOrder(platform).filter((candidate) => installed.has(candidate));
+  const found = order.find(usable) ?? order[0];
+  return found === undefined ? { kind: 'none-installed' } : chosen(found);
 }
 
 export interface DebugLaunch {
@@ -73,7 +77,9 @@ export type DebugConfiguration = Readonly<Record<string, unknown>> & {
 //   `externalConsole`: on macOS, lldb-mi has no integrated terminal; false puts the output in the
 //   Debug Console, without input)
 // lldb-dap: https://github.com/llvm/llvm-project/blob/main/lldb/tools/lldb-dap/README.md
-//   (`console`, from lldb-dap 21; `env` as an object)
+//   (`env` as an object; `console` from lldb-dap 21, which older ones ignore and so leave the program
+//   in the Debug Console without input; `runInTerminal: true` works in all of them, and from 21 on
+//   is read as `console: "integratedTerminal"`. Its version cannot be asked before it starts.)
 export function debugConfiguration(launch: DebugLaunch, chosen: Debugger, platform: Platform): DebugConfiguration {
   const common = {
     type: DEBUGGER_INFO[chosen].type,
@@ -87,7 +93,7 @@ export function debugConfiguration(launch: DebugLaunch, chosen: Debugger, platfo
     case 'codelldb':
       return { ...common, env: { ...launch.env }, terminal: 'integrated' };
     case 'lldb-dap':
-      return { ...common, env: { ...launch.env }, console: 'integratedTerminal' };
+      return { ...common, env: { ...launch.env }, console: 'integratedTerminal', runInTerminal: true };
     case 'cpptools': {
       const environment = Object.entries(launch.env).map(([name, value]) => ({ name, value }));
       return platform === 'darwin'
@@ -204,6 +210,10 @@ export function noDebuggerMessage(): string {
 export function debuggerMissingMessage(wanted: Debugger): string {
   const info = DEBUGGER_INFO[wanted];
   return `The setting fracht.debug.debugger asks for ${info.title} (${info.extension}), which is not installed. Install it, or set fracht.debug.debugger to auto to use another debugger.`;
+}
+
+export function needsGdbMessage(): string {
+  return `${DEBUGGER_INFO.cpptools.title} (${DEBUGGER_INFO.cpptools.extension}) debugs with gdb on Linux, and no program named gdb is in PATH. Install gdb, or install CodeLLDB or LLDB DAP and set fracht.debug.debugger to auto.`;
 }
 
 export function foreignTargetMessage(target: string): string {

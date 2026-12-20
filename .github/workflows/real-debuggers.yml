@@ -1,0 +1,58 @@
+name: Real debuggers
+
+# The trial of test/real-debugger/docker.sh: a released fracht, VS Code and CodeLLDB, C/C++ and LLDB
+# DAP from the Marketplace, in Ubuntu containers. Weekly, since the extensions change without us.
+on:
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/real-debuggers.yml
+      - test/real-debugger/**
+      - src/core/debugging.ts
+      - src/runAndDebug.ts
+      - .vscode-test.mjs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: real-debuggers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  trial:
+    name: Real debuggers (Ubuntu ${{ matrix.ubuntu }}, x86_64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        ubuntu: ['24.04', '26.04']
+    env:
+      FRACHT_VERSION: 0.4.0
+      FRACHT_SHA256: f3534406f72f2b8ce4192622a4432ed07b4c96842d1d5490292326d08893c30c
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download fracht
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          archive="fracht-$FRACHT_VERSION-x86_64-unknown-linux-musl.tar.gz"
+          curl -fsSLo "$RUNNER_TEMP/$archive" \
+            "https://github.com/sockel12/fracht/releases/download/v$FRACHT_VERSION/$archive"
+          echo "$FRACHT_SHA256  $RUNNER_TEMP/$archive" | sha256sum -c -
+          gh attestation verify "$RUNNER_TEMP/$archive" --repo sockel12/fracht
+          echo "FRACHT_ARCHIVE=$RUNNER_TEMP/$archive" >>"$GITHUB_ENV"
+      - name: Run the trial
+        env:
+          FRACHT_TEST_UBUNTU: ${{ matrix.ubuntu }}
+        run: |
+          set -o pipefail
+          test/real-debugger/docker.sh "$FRACHT_ARCHIVE" 2>&1 | tee "$RUNNER_TEMP/trial.log"
+      - name: Results
+        if: always()
+        run: sed -n '/^## Real-debugger results/,$p' "$RUNNER_TEMP/trial.log" | tee -a "$GITHUB_STEP_SUMMARY"

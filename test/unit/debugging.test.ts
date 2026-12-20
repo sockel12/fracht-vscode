@@ -7,6 +7,7 @@ import {
   DEBUGGERS,
   DEBUGGER_SEARCH,
   debugConfiguration,
+  needsGdbMessage,
   noDebuggerMessage,
   readDebuggerSetting,
   readFrachtLaunch,
@@ -16,9 +17,20 @@ import {
 const ALL = new Set<Debugger>(['codelldb', 'cpptools', 'lldb-dap']);
 
 describe('chooseDebugger', () => {
-  test('auto takes CodeLLDB first on both systems', () => {
+  test('auto takes CodeLLDB first on macOS', () => {
     assert.deepEqual(chooseDebugger('auto', ALL, 'darwin', true), { kind: 'chosen', debugger: 'codelldb' });
-    assert.deepEqual(chooseDebugger('auto', ALL, 'linux', true), { kind: 'chosen', debugger: 'codelldb' });
+    assert.deepEqual(chooseDebugger('auto', ALL, 'darwin', false), { kind: 'chosen', debugger: 'codelldb' });
+  });
+
+  test('on Linux, auto takes C/C++ with gdb, then LLDB DAP, then CodeLLDB', () => {
+    assert.deepEqual(chooseDebugger('auto', ALL, 'linux', true), { kind: 'chosen', debugger: 'cpptools' });
+    assert.deepEqual(chooseDebugger('auto', ALL, 'linux', false), { kind: 'chosen', debugger: 'lldb-dap' });
+    const lldbs = new Set<Debugger>(['codelldb', 'lldb-dap']);
+    assert.deepEqual(chooseDebugger('auto', lldbs, 'linux', true), { kind: 'chosen', debugger: 'lldb-dap' });
+    const withCodelldb = new Set<Debugger>(['codelldb', 'cpptools']);
+    assert.deepEqual(chooseDebugger('auto', withCodelldb, 'linux', true), { kind: 'chosen', debugger: 'cpptools' });
+    assert.deepEqual(chooseDebugger('auto', withCodelldb, 'linux', false), { kind: 'chosen', debugger: 'codelldb' });
+    assert.deepEqual(chooseDebugger('codelldb', ALL, 'linux', true), { kind: 'chosen', debugger: 'codelldb' });
   });
 
   test('on macOS, lldb-dap before C/C++, which cannot give the program a terminal there', () => {
@@ -30,10 +42,17 @@ describe('chooseDebugger', () => {
     const both = new Set<Debugger>(['cpptools', 'lldb-dap']);
     assert.deepEqual(chooseDebugger('auto', both, 'linux', true), { kind: 'chosen', debugger: 'cpptools' });
     assert.deepEqual(chooseDebugger('auto', both, 'linux', false), { kind: 'chosen', debugger: 'lldb-dap' });
-    assert.deepEqual(chooseDebugger('auto', new Set<Debugger>(['cpptools']), 'linux', false), {
-      kind: 'chosen',
-      debugger: 'cpptools',
-    });
+  });
+
+  test('on Linux, C/C++ alone without gdb cannot debug, chosen or not', () => {
+    const cpptools = new Set<Debugger>(['cpptools']);
+    assert.deepEqual(chooseDebugger('auto', cpptools, 'linux', false), { kind: 'needs-gdb' });
+    assert.deepEqual(chooseDebugger('cpptools', ALL, 'linux', false), { kind: 'needs-gdb' });
+    assert.deepEqual(chooseDebugger('cpptools', ALL, 'darwin', false), { kind: 'chosen', debugger: 'cpptools' });
+    assert.match(
+      needsGdbMessage(),
+      /C\/C\+\+ \(ms-vscode\.cpptools\) debugs with gdb on Linux, and no program named gdb is in PATH\./,
+    );
   });
 
   test('none installed', () => {
@@ -81,12 +100,13 @@ describe('debugConfiguration', () => {
       });
     });
 
-    test(`lldb-dap on ${platform}: the integrated terminal`, () => {
+    test(`lldb-dap on ${platform}: the integrated terminal, also for lldb-dap before 21`, () => {
       assert.deepEqual(debugConfiguration(launch, 'lldb-dap', platform), {
         ...common,
         type: 'lldb-dap',
         env: { GREETING: 'hi' },
         console: 'integratedTerminal',
+        runInTerminal: true,
       });
     });
   }

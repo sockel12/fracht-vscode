@@ -8,6 +8,7 @@ import {
   DEBUGGER_INFO,
   DEBUGGERS,
   foreignTargetMessage,
+  needsGdbMessage,
   noDebuggerMessage,
   readDebuggerSetting,
   readFrachtLaunch,
@@ -419,6 +420,9 @@ export function chooseInstalledDebugger(notifier: Notifier, platform: Platform):
       return undefined;
     case 'not-installed':
       notifier.show(error(debuggerMissingMessage(choice.wanted), ['show-debuggers', 'open-debugger-setting']));
+      return undefined;
+    case 'needs-gdb':
+      notifier.show(error(needsGdbMessage(), ['show-debuggers', 'open-debugger-setting']));
       return undefined;
   }
 }
