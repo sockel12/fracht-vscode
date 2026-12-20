@@ -28,8 +28,8 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      # For vsce in the version that package-lock.json pins.
-      - run: npm ci
+      # For vsce in the version that package-lock.json pins. No install scripts in the job that can publish.
+      - run: npm ci --ignore-scripts
       - name: Download the package from the release and check it
         env:
           GH_TOKEN: ${{ github.token }}
@@ -39,7 +39,8 @@ jobs:
           mkdir release && cd release
           gh release download "$TAG" --pattern "fracht-$version.vsix" --pattern SHA256SUMS
           sha256sum --check SHA256SUMS
-          gh attestation verify "fracht-$version.vsix" --repo "$GITHUB_REPOSITORY"
+          gh attestation verify "fracht-$version.vsix" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
           packaged=$(unzip -p "fracht-$version.vsix" extension/package.json | jq --raw-output .version)
           if [ "$packaged" != "$version" ]; then
             echo "::error::the release $TAG holds a package of version $packaged"

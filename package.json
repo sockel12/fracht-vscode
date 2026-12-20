@@ -30,7 +30,6 @@
     "cpp",
     "build tool",
     "package manager",
-    "cargo",
     "clang-tidy",
     "language server",
     "toml"

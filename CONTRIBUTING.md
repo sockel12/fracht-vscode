@@ -109,9 +109,10 @@ person publishes the GitHub release.
    ```
 
 5. Publish the draft. `.github/workflows/publish.yml` downloads that same
-   `.vsix` from the release, checks its checksum, attestation and version, and
-   publishes it with `vsce publish --oidc --packagePath`. The Marketplace shows
-   the new version a few minutes later.
+   `.vsix` from the release, checks its checksum, its version and that its
+   attestation was made by `release.yml`, and publishes it with
+   `vsce publish --oidc --packagePath`. The Marketplace shows the new version a
+   few minutes later.
 
 A wrong draft is deleted (and the tag with it) and made again; a published
 version cannot be replaced on the Marketplace, only followed by a newer one.
