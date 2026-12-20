@@ -25,7 +25,7 @@ export interface BuildInfo {
   readonly profile: string;
   readonly target?: string;
   readonly directory: string;
-  readonly compileCommands?: string;
+  readonly compileCommands: string;
 }
 
 export interface Program {
@@ -41,8 +41,7 @@ export interface TestProgram extends Program {
 export interface Dependency {
   readonly name: string;
   readonly version: string;
-  readonly source: string;
-  readonly dev?: boolean;
+  readonly source?: string;
 }
 
 export interface MetadataError {
@@ -83,14 +82,15 @@ function readMetadata(value: unknown): Metadata {
       `is ${String(format)}, but this extension reads format ${String(METADATA_FORMAT)}; install the version of the extension that matches your fracht`,
     );
   }
+  // Absent when Fracht.lock is missing, unreadable or stale; then nothing is known about them.
   const dependencies = root.optionalArray('dependencies', readDependency);
   return {
     format,
     frachtVersion: root.string('fracht'),
     package: readPackage(root.object('package')),
     build: readBuild(root.object('build')),
-    programs: root.optionalArray('programs', readProgram) ?? [],
-    tests: root.optionalArray('tests', readTestProgram) ?? [],
+    programs: root.array('programs', readProgram),
+    tests: root.array('tests', readTestProgram),
     ...(dependencies === undefined ? {} : { dependencies }),
   };
 }
@@ -110,12 +110,11 @@ function readPackage(object: JsonObject): PackageInfo {
 
 function readBuild(object: JsonObject): BuildInfo {
   const target = object.optionalString('target');
-  const compileCommands = object.optionalAbsolutePath('compile-commands');
   return {
     profile: object.string('profile'),
     directory: object.absolutePath('directory'),
+    compileCommands: object.absolutePath('compile-commands'),
     ...(target === undefined ? {} : { target }),
-    ...(compileCommands === undefined ? {} : { compileCommands }),
   };
 }
 
@@ -124,22 +123,21 @@ function readProgram(value: unknown, location: string): Program {
   return {
     name: object.string('name'),
     path: object.absolutePath('path'),
-    sources: object.optionalArray('sources', asString) ?? [],
+    sources: object.array('sources', asString),
   };
 }
 
 function readTestProgram(value: unknown, location: string): TestProgram {
   const object = JsonObject.from(value, location);
-  return { ...readProgram(value, location), googletest: object.optionalBoolean('googletest') ?? false };
+  return { ...readProgram(value, location), googletest: object.boolean('googletest') };
 }
 
 function readDependency(value: unknown, location: string): Dependency {
   const object = JsonObject.from(value, location);
-  const dev = object.optionalBoolean('dev');
+  const source = object.optionalString('source');
   return {
     name: object.string('name'),
     version: object.string('version'),
-    source: object.string('source'),
-    ...(dev === undefined ? {} : { dev }),
+    ...(source === undefined ? {} : { source }),
   };
 }

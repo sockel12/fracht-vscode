@@ -60,11 +60,6 @@ export class JsonObject {
     return asAbsolutePath(this.required(key), this.at(key));
   }
 
-  optionalAbsolutePath(key: string): string | undefined {
-    const value = this.fields.get(key);
-    return value === undefined ? undefined : asAbsolutePath(value, this.at(key));
-  }
-
   integer(key: string): number {
     const value = this.required(key);
     if (typeof value !== 'number' || !Number.isInteger(value)) {
@@ -73,29 +68,33 @@ export class JsonObject {
     return value;
   }
 
-  optionalBoolean(key: string): boolean | undefined {
-    const value = this.fields.get(key);
-    if (value === undefined || typeof value === 'boolean') {
-      return value;
+  boolean(key: string): boolean {
+    const value = this.required(key);
+    if (typeof value !== 'boolean') {
+      throw new JsonShapeError(this.at(key), `is ${describe(value)}, not true or false`);
     }
-    throw new JsonShapeError(this.at(key), `is ${describe(value)}, not true or false`);
+    return value;
   }
 
   object(key: string): JsonObject {
     return JsonObject.from(this.required(key), this.at(key));
   }
 
+  array<T>(key: string, read: (item: unknown, location: string) => T): readonly T[] {
+    return asArray(this.required(key), this.at(key), read);
+  }
+
   optionalArray<T>(key: string, read: (item: unknown, location: string) => T): readonly T[] | undefined {
     const value = this.fields.get(key);
-    if (value === undefined) {
-      return undefined;
-    }
-    const location = this.at(key);
-    if (!Array.isArray(value)) {
-      throw new JsonShapeError(location, `is ${describe(value)}, not a list`);
-    }
-    return value.map((item: unknown, index) => read(item, `${location}[${String(index)}]`));
+    return value === undefined ? undefined : asArray(value, this.at(key), read);
   }
+}
+
+function asArray<T>(value: unknown, location: string, read: (item: unknown, location: string) => T): readonly T[] {
+  if (!Array.isArray(value)) {
+    throw new JsonShapeError(location, `is ${describe(value)}, not a list`);
+  }
+  return value.map((item: unknown, index) => read(item, `${location}[${String(index)}]`));
 }
 
 export function asString(value: unknown, location: string): string {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { parseMetadata, type Metadata, type MetadataResult } from '../../src/core/metadata';
 
-// The example of the shared contract for `fracht metadata`.
+// The example of the documentation of `fracht metadata` (fracht pull request #34).
 const EXAMPLE = {
   format: 1,
   fracht: '0.4.0',
@@ -12,12 +12,10 @@ const EXAMPLE = {
     directory: '/home/you/hello',
     manifest: '/home/you/hello/Fracht.toml',
     'cxx-std': '17',
-    'c-std': 'gnu11',
   },
   build: {
     profile: 'dev',
-    target: 'x86_64-linux-musl',
-    directory: '/home/you/hello/build/target/x86_64-linux-musl/dev',
+    directory: '/home/you/hello/build/dev',
     'compile-commands': '/home/you/hello/build/compile_commands.json',
   },
   programs: [{ name: 'hello', path: '/home/you/hello/build/dev/bin/hello', sources: ['src/main.cpp'] }],
@@ -29,7 +27,7 @@ const EXAMPLE = {
       googletest: true,
     },
   ],
-  dependencies: [{ name: 'googletest', version: '1.18.0', source: 'builtin', dev: true }],
+  dependencies: [{ name: 'googletest', version: '1.18.0', source: 'builtin' }],
 };
 
 function ok(result: MetadataResult): Metadata {
@@ -53,7 +51,7 @@ function withChange(change: (copy: Record<string, unknown>) => void): string {
 }
 
 describe('parseMetadata', () => {
-  test('reads the example of the contract', () => {
+  test('reads the example of the documentation', () => {
     assert.deepEqual(ok(parseMetadata(`${JSON.stringify(EXAMPLE, null, 2)}\n`)), {
       format: 1,
       frachtVersion: '0.4.0',
@@ -63,12 +61,10 @@ describe('parseMetadata', () => {
         directory: '/home/you/hello',
         manifest: '/home/you/hello/Fracht.toml',
         cxxStd: '17',
-        cStd: 'gnu11',
       },
       build: {
         profile: 'dev',
-        target: 'x86_64-linux-musl',
-        directory: '/home/you/hello/build/target/x86_64-linux-musl/dev',
+        directory: '/home/you/hello/build/dev',
         compileCommands: '/home/you/hello/build/compile_commands.json',
       },
       programs: [{ name: 'hello', path: '/home/you/hello/build/dev/bin/hello', sources: ['src/main.cpp'] }],
@@ -80,8 +76,27 @@ describe('parseMetadata', () => {
           googletest: true,
         },
       ],
-      dependencies: [{ name: 'googletest', version: '1.18.0', source: 'builtin', dev: true }],
+      dependencies: [{ name: 'googletest', version: '1.18.0', source: 'builtin' }],
     });
+  });
+
+  test('reads a release build for a target with a C standard', () => {
+    const metadata = ok(
+      parseMetadata(
+        withChange((copy) => {
+          copy.package = { ...EXAMPLE.package, 'c-std': 'gnu11' };
+          copy.build = {
+            profile: 'release',
+            target: 'x86_64-linux-musl',
+            directory: '/home/you/hello/build/target/x86_64-linux-musl/release',
+            'compile-commands': '/home/you/hello/build/compile_commands.json',
+          };
+        }),
+      ),
+    );
+    assert.equal(metadata.package.cStd, 'gnu11');
+    assert.equal(metadata.build.target, 'x86_64-linux-musl');
+    assert.equal(metadata.build.profile, 'release');
   });
 
   test('ignores keys it does not know', () => {
@@ -89,25 +104,48 @@ describe('parseMetadata', () => {
     assert.equal(metadata.package.name, 'hello');
   });
 
-  test('keys left out stay absent', () => {
+  test('keys left out stay absent: no standards, no target, no Fracht.lock, a path dependency', () => {
     const metadata = ok(
       parseMetadata(
         JSON.stringify({
           format: 1,
           fracht: '0.4.0',
           package: { name: 'a', version: '1.0.0', directory: '/a', manifest: '/a/Fracht.toml' },
-          build: { profile: 'release', directory: '/a/build/release' },
+          build: { profile: 'dev', directory: '/a/build/dev', 'compile-commands': '/a/build/compile_commands.json' },
           programs: [],
-          tests: [{ name: 'a', path: '/a/build/release/bin/a-tests' }],
+          tests: [],
         }),
       ),
     );
     assert.equal('cxxStd' in metadata.package, false);
+    assert.equal('cStd' in metadata.package, false);
     assert.equal('target' in metadata.build, false);
     assert.equal('dependencies' in metadata, false);
-    assert.deepEqual(metadata.tests, [
-      { name: 'a', path: '/a/build/release/bin/a-tests', sources: [], googletest: false },
-    ]);
+    assert.deepEqual([metadata.programs, metadata.tests], [[], []]);
+    const withPathDependency = ok(
+      parseMetadata(withChange((copy) => (copy.dependencies = [{ name: 'zip', version: '0.2.0' }]))),
+    );
+    assert.deepEqual(withPathDependency.dependencies, [{ name: 'zip', version: '0.2.0' }]);
+  });
+
+  test('an empty list of dependencies is kept apart from none known', () => {
+    assert.deepEqual(ok(parseMetadata(withChange((copy) => (copy.dependencies = [])))).dependencies, []);
+  });
+
+  for (const key of ['programs', 'tests']) {
+    test(`${key} is always present`, () => {
+      assert.match(
+        error(parseMetadata(withChange((copy) => (copy[key] = undefined)))),
+        new RegExp(`\`${key}\` is missing$`),
+      );
+    });
+  }
+
+  test('googletest is always present', () => {
+    assert.match(
+      error(parseMetadata(withChange((copy) => (copy.tests = [{ name: 'x', path: '/x', sources: [] }])))),
+      /`tests\[0\]\.googletest` is missing$/,
+    );
   });
 
   test('a newer format is refused with what to do', () => {
@@ -119,14 +157,16 @@ describe('parseMetadata', () => {
 
   test('names the place of a missing key', () => {
     assert.match(
-      error(parseMetadata(withChange((copy) => (copy.programs = [{ path: '/a/b' }])))),
+      error(parseMetadata(withChange((copy) => (copy.programs = [{ path: '/a/b', sources: [] }])))),
       /`programs\[0\]\.name` is missing$/,
     );
   });
 
   test('names the place of a wrong type', () => {
     assert.match(
-      error(parseMetadata(withChange((copy) => (copy.tests = [{ name: 'x', path: '/x', googletest: 'yes' }])))),
+      error(
+        parseMetadata(withChange((copy) => (copy.tests = [{ name: 'x', path: '/x', sources: [], googletest: 'yes' }]))),
+      ),
       /`tests\[0\]\.googletest` is a string, not true or false$/,
     );
   });
