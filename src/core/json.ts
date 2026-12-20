@@ -61,11 +61,12 @@ export class JsonObject {
   }
 
   integer(key: string): number {
-    const value = this.required(key);
-    if (typeof value !== 'number' || !Number.isInteger(value)) {
-      throw new JsonShapeError(this.at(key), `is ${describe(value)}, not an integer`);
-    }
-    return value;
+    return asInteger(this.required(key), this.at(key));
+  }
+
+  optionalInteger(key: string): number | undefined {
+    const value = this.fields.get(key);
+    return value === undefined ? undefined : asInteger(value, this.at(key));
   }
 
   boolean(key: string): boolean {
@@ -95,6 +96,13 @@ function asArray<T>(value: unknown, location: string, read: (item: unknown, loca
     throw new JsonShapeError(location, `is ${describe(value)}, not a list`);
   }
   return value.map((item: unknown, index) => read(item, `${location}[${String(index)}]`));
+}
+
+function asInteger(value: unknown, location: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value)) {
+    throw new JsonShapeError(location, `is ${describe(value)}, not an integer`);
+  }
+  return value;
 }
 
 export function asString(value: unknown, location: string): string {
