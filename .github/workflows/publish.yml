@@ -1,0 +1,59 @@
+name: Publish
+
+# Publishing a release (the draft that release.yml leaves) publishes its .vsix,
+# the very file attached to it, to the Visual Studio Marketplace. Authentication
+# is Marketplace Trusted Publishing: the Marketplace trusts this repository's
+# workflow publish.yml through GitHub's OIDC token, and no secret is stored.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  marketplace:
+    name: Visual Studio Marketplace
+    if: startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      attestations: read
+      id-token: write
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      # For vsce in the version that package-lock.json pins.
+      - run: npm ci
+      - name: Download the package from the release and check it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version=${TAG#v}
+          mkdir release && cd release
+          gh release download "$TAG" --pattern "fracht-$version.vsix" --pattern SHA256SUMS
+          sha256sum --check SHA256SUMS
+          gh attestation verify "fracht-$version.vsix" --repo "$GITHUB_REPOSITORY"
+          packaged=$(unzip -p "fracht-$version.vsix" extension/package.json | jq --raw-output .version)
+          if [ "$packaged" != "$version" ]; then
+            echo "::error::the release $TAG holds a package of version $packaged"
+            exit 1
+          fi
+          echo "VSIX=release/fracht-$version.vsix" >> "$GITHUB_ENV"
+      - name: Publish to the Visual Studio Marketplace
+        shell: bash
+        run: |
+          set +e
+          npx vsce publish --oidc --packagePath "$VSIX" 2>&1 | tee publish.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ] && grep --quiet 'OIDC token exchange failed' publish.log; then
+            publisher=$(unzip -p "$VSIX" extension/package.json | jq --raw-output .publisher)
+            echo "::error::the Marketplace did not accept this workflow's identity. It needs the publisher $publisher at https://marketplace.visualstudio.com/manage, and there under Trusted Publishing a policy with repository owner ${GITHUB_REPOSITORY_OWNER}, repository ${GITHUB_REPOSITORY#*/}, workflow publish.yml and no environment; see Releasing in CONTRIBUTING.md. When it exists, run this workflow again."
+          fi
+          exit "$status"
