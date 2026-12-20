@@ -39,6 +39,7 @@ export class FrachtExtension implements vscode.Disposable {
   private readonly disposables: { dispose(): unknown }[] = [];
   private status: FrachtStatus | undefined;
   private checks = 0;
+  private disposed = false;
   private queue: Promise<void> = Promise.resolve();
 
   constructor() {
@@ -91,6 +92,7 @@ export class FrachtExtension implements vscode.Disposable {
   };
 
   dispose(): void {
+    this.disposed = true;
     for (const disposable of this.disposables.reverse()) {
       disposable.dispose();
     }
@@ -115,6 +117,9 @@ export class FrachtExtension implements vscode.Disposable {
 
   private async refresh(): Promise<void> {
     const status = await this.findFracht();
+    if (this.disposed) {
+      return;
+    }
     this.status = status;
     this.checks++;
     const message = statusMessage(status);
@@ -166,6 +171,10 @@ export class FrachtExtension implements vscode.Disposable {
   }
 
   private updateStatusItem(): void {
+    // The server reports its last state change after its stop, which dispose does not wait for.
+    if (this.disposed) {
+      return;
+    }
     const summary = summarize(this.status, this.server.currentState);
     this.statusItem.text = summary.text;
     this.statusItem.detail = summary.detail;
