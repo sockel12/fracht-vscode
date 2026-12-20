@@ -73,7 +73,9 @@ export type DebugConfiguration = Readonly<Record<string, unknown>> & {
 //   `externalConsole`: on macOS, lldb-mi has no integrated terminal; false puts the output in the
 //   Debug Console, without input)
 // lldb-dap: https://github.com/llvm/llvm-project/blob/main/lldb/tools/lldb-dap/README.md
-//   (`console`, from lldb-dap 21; `env` as an object)
+//   (`env` as an object; `console` from lldb-dap 21, which older ones ignore and so leave the program
+//   in the Debug Console without input; `runInTerminal: true` works in all of them, and from 21 on
+//   is read as `console: "integratedTerminal"`. Its version cannot be asked before it starts.)
 export function debugConfiguration(launch: DebugLaunch, chosen: Debugger, platform: Platform): DebugConfiguration {
   const common = {
     type: DEBUGGER_INFO[chosen].type,
@@ -87,7 +89,7 @@ export function debugConfiguration(launch: DebugLaunch, chosen: Debugger, platfo
     case 'codelldb':
       return { ...common, env: { ...launch.env }, terminal: 'integrated' };
     case 'lldb-dap':
-      return { ...common, env: { ...launch.env }, console: 'integratedTerminal' };
+      return { ...common, env: { ...launch.env }, console: 'integratedTerminal', runInTerminal: true };
     case 'cpptools': {
       const environment = Object.entries(launch.env).map(([name, value]) => ({ name, value }));
       return platform === 'darwin'

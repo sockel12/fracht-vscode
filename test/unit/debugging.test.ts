@@ -81,12 +81,13 @@ describe('debugConfiguration', () => {
       });
     });
 
-    test(`lldb-dap on ${platform}: the integrated terminal`, () => {
+    test(`lldb-dap on ${platform}: the integrated terminal, also for lldb-dap before 21`, () => {
       assert.deepEqual(debugConfiguration(launch, 'lldb-dap', platform), {
         ...common,
         type: 'lldb-dap',
         env: { GREETING: 'hi' },
         console: 'integratedTerminal',
+        runInTerminal: true,
       });
     });
   }

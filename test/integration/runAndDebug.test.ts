@@ -205,6 +205,7 @@ suite('debug', () => {
     const session = await nextSession(before);
     assert.equal(session.type, 'lldb-dap');
     assert.equal(session.console, 'integratedTerminal');
+    assert.equal(session.runInTerminal, true);
     assert.deepEqual(session.args, ['a', 'b c', 'd']);
   });
 
