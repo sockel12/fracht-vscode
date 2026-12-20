@@ -15,7 +15,8 @@
   "homepage": "https://github.com/sockel12/fracht-vscode#readme",
   "categories": [
     "Programming Languages",
-    "Linters"
+    "Linters",
+    "Testing"
   ],
   "keywords": [
     "fracht",
@@ -37,7 +38,7 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "In a workspace you do not trust, the setting fracht.path is taken only from your user settings, never from the workspace, so that a workspace cannot choose the program the extension starts.",
+      "description": "In a workspace you do not trust, the setting fracht.path is taken only from your user settings, never from the workspace, so that a workspace cannot choose the program the extension starts; fracht's commands, tasks, run, debug and the tests in the Testing view are not available.",
       "restrictedConfigurations": [
         "fracht.path"
       ]

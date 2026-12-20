@@ -21,6 +21,7 @@ import { PackageIndex } from './packageIndex';
 import { RunAndDebug } from './runAndDebug';
 import { SelectionStatus } from './selectionStatus';
 import { SelectionStore } from './selectionStore';
+import { TestExplorer, type TestsApi } from './testExplorer';
 import { FrachtTasks, TASK_TYPE } from './tasks';
 import { Notifier, RESTART_COMMAND } from './notifier';
 import { isExecutableFile, runCommand } from './process';
@@ -44,6 +45,7 @@ export interface Snapshot {
 export interface FrachtApi {
   snapshot(): Snapshot;
   dependencyNames(packageDirectory: string): Promise<string[]>;
+  tests(): TestsApi;
 }
 
 export class FrachtExtension implements vscode.Disposable {
@@ -56,6 +58,7 @@ export class FrachtExtension implements vscode.Disposable {
   private readonly selectionStatus: SelectionStatus;
   private readonly commands: FrachtCommands;
   private readonly messageTasks: MessageTasks;
+  private readonly tests: TestExplorer;
   private readonly files: readonly FilePattern[];
   private readonly workingDirectory: string | undefined;
   private readonly disposables: { dispose(): unknown }[] = [];
@@ -117,6 +120,7 @@ export class FrachtExtension implements vscode.Disposable {
       tasks,
       new LaunchStore(workspaceState),
     );
+    this.tests = new TestExplorer(this.log, this.notifier, program, this.packages, selections, tasks);
 
     this.disposables.push(
       this.log,
@@ -130,6 +134,7 @@ export class FrachtExtension implements vscode.Disposable {
       this.messageTasks,
       this.commands,
       runAndDebug,
+      this.tests,
       vscode.tasks.registerTaskProvider(TASK_TYPE, tasks),
       vscode.commands.registerCommand(RESTART_COMMAND, () => this.restart()),
       vscode.workspace.onDidChangeConfiguration((event) => {
@@ -162,6 +167,7 @@ export class FrachtExtension implements vscode.Disposable {
       lastTaskOutput: this.messageTasks.lastOutput,
     }),
     dependencyNames: (packageDirectory) => this.commands.dependencyNames(packageDirectory),
+    tests: () => this.tests.api,
   };
 
   private explainMissingFracht(): void {
@@ -214,6 +220,7 @@ export class FrachtExtension implements vscode.Disposable {
     }
     this.updateStatusItem();
     this.compileCommands.refreshMissing();
+    this.tests.frachtChanged();
     if (status.kind === 'ready') {
       await this.server.start({
         command: { program: status.program, args: ['lsp'] },
