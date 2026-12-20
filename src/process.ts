@@ -3,12 +3,23 @@ import { accessSync, constants, statSync } from 'node:fs';
 import type { Command } from './core/command';
 import type { ProcessResult } from './core/discovery';
 
-export function runCommand(command: Command, timeoutMilliseconds: number): Promise<ProcessResult> {
+export function runCommand(
+  command: Command,
+  timeoutMilliseconds: number,
+  workingDirectory?: string,
+): Promise<ProcessResult> {
   return new Promise((resolve) => {
     execFile(
       command.program,
       [...command.args],
-      { timeout: timeoutMilliseconds, encoding: 'utf8', windowsHide: true, shell: false },
+      {
+        timeout: timeoutMilliseconds,
+        encoding: 'utf8',
+        windowsHide: true,
+        shell: false,
+        maxBuffer: 16 * 1024 * 1024,
+        ...(workingDirectory === undefined ? {} : { cwd: workingDirectory }),
+      },
       (error, stdout, stderr) => {
         if (error === null) {
           resolve({ kind: 'exited', exitCode: 0, signal: null, stdout, stderr });

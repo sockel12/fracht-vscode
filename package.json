@@ -76,14 +76,284 @@
           "default": "",
           "scope": "machine-overridable",
           "markdownDescription": "The fracht program to use, as an absolute path. Empty: `fracht` from `PATH`. A workspace you do not trust cannot set it."
+        },
+        "fracht.compileCommands.autoRefresh": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "markdownDescription": "Run `fracht compdb --offline` in the background when a source or header file of a package is created, deleted or renamed, or its `Fracht.toml` changes, so that `build/compile_commands.json` stays current."
         }
       }
     },
     "commands": [
       {
+        "command": "fracht.build",
+        "title": "Build",
+        "category": "fracht"
+      },
+      {
+        "command": "fracht.test",
+        "title": "Test",
+        "category": "fracht"
+      },
+      {
+        "command": "fracht.clean",
+        "title": "Clean",
+        "category": "fracht"
+      },
+      {
+        "command": "fracht.format",
+        "title": "Format",
+        "category": "fracht"
+      },
+      {
+        "command": "fracht.checkFormatting",
+        "title": "Check Formatting",
+        "category": "fracht"
+      },
+      {
+        "command": "fracht.lint",
+        "title": "Lint (tidy)",
+        "category": "fracht"
+      },
+      {
+        "command": "fracht.writeCompileCommands",
+        "title": "Write Compile Commands",
+        "category": "fracht"
+      },
+      {
+        "command": "fracht.doctor",
+        "title": "Doctor",
+        "category": "fracht"
+      },
+      {
+        "command": "fracht.fetch",
+        "title": "Fetch Dependencies",
+        "category": "fracht"
+      },
+      {
+        "command": "fracht.update",
+        "title": "Update Dependencies",
+        "category": "fracht"
+      },
+      {
+        "command": "fracht.dependencyTree",
+        "title": "Show Dependency Tree",
+        "category": "fracht"
+      },
+      {
+        "command": "fracht.vendor",
+        "title": "Vendor Dependencies",
+        "category": "fracht"
+      },
+      {
+        "command": "fracht.package",
+        "title": "Package",
+        "category": "fracht"
+      },
+      {
+        "command": "fracht.addDependency",
+        "title": "Add Dependency",
+        "category": "fracht"
+      },
+      {
+        "command": "fracht.removeDependency",
+        "title": "Remove Dependency",
+        "category": "fracht"
+      },
+      {
+        "command": "fracht.selectProfile",
+        "title": "Select Profile",
+        "category": "fracht"
+      },
+      {
+        "command": "fracht.selectTarget",
+        "title": "Select Target",
+        "category": "fracht"
+      },
+      {
+        "command": "fracht.selectProfileOrTarget",
+        "title": "Select Profile or Target",
+        "category": "fracht"
+      },
+      {
+        "command": "fracht.newPackage",
+        "title": "New Package",
+        "category": "fracht"
+      },
+      {
+        "command": "fracht.init",
+        "title": "Init Package in Folder",
+        "category": "fracht"
+      },
+      {
         "command": "fracht.restartLanguageServer",
         "title": "Restart Language Server",
         "category": "fracht"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "fracht.build",
+          "when": "isWorkspaceTrusted && fracht.hasPackage"
+        },
+        {
+          "command": "fracht.test",
+          "when": "isWorkspaceTrusted && fracht.hasPackage"
+        },
+        {
+          "command": "fracht.clean",
+          "when": "isWorkspaceTrusted && fracht.hasPackage"
+        },
+        {
+          "command": "fracht.format",
+          "when": "isWorkspaceTrusted && fracht.hasPackage"
+        },
+        {
+          "command": "fracht.checkFormatting",
+          "when": "isWorkspaceTrusted && fracht.hasPackage"
+        },
+        {
+          "command": "fracht.lint",
+          "when": "isWorkspaceTrusted && fracht.hasPackage"
+        },
+        {
+          "command": "fracht.writeCompileCommands",
+          "when": "isWorkspaceTrusted && fracht.hasPackage"
+        },
+        {
+          "command": "fracht.doctor",
+          "when": "isWorkspaceTrusted && fracht.hasPackage"
+        },
+        {
+          "command": "fracht.fetch",
+          "when": "isWorkspaceTrusted && fracht.hasPackage"
+        },
+        {
+          "command": "fracht.update",
+          "when": "isWorkspaceTrusted && fracht.hasPackage"
+        },
+        {
+          "command": "fracht.dependencyTree",
+          "when": "isWorkspaceTrusted && fracht.hasPackage"
+        },
+        {
+          "command": "fracht.vendor",
+          "when": "isWorkspaceTrusted && fracht.hasPackage"
+        },
+        {
+          "command": "fracht.package",
+          "when": "isWorkspaceTrusted && fracht.hasPackage"
+        },
+        {
+          "command": "fracht.addDependency",
+          "when": "isWorkspaceTrusted && fracht.hasPackage"
+        },
+        {
+          "command": "fracht.removeDependency",
+          "when": "isWorkspaceTrusted && fracht.hasPackage"
+        },
+        {
+          "command": "fracht.selectProfile",
+          "when": "isWorkspaceTrusted && fracht.hasPackage"
+        },
+        {
+          "command": "fracht.selectTarget",
+          "when": "isWorkspaceTrusted && fracht.hasPackage"
+        },
+        {
+          "command": "fracht.selectProfileOrTarget",
+          "when": "isWorkspaceTrusted && fracht.hasPackage"
+        },
+        {
+          "command": "fracht.newPackage",
+          "when": "isWorkspaceTrusted"
+        },
+        {
+          "command": "fracht.init",
+          "when": "isWorkspaceTrusted && workspaceFolderCount > 0"
+        }
+      ]
+    },
+    "taskDefinitions": [
+      {
+        "type": "fracht",
+        "required": [
+          "command"
+        ],
+        "properties": {
+          "command": {
+            "type": "string",
+            "description": "The fracht command.",
+            "enum": [
+              "build",
+              "test",
+              "clean",
+              "fmt",
+              "fmt-check",
+              "tidy",
+              "compdb",
+              "doctor",
+              "fetch",
+              "update",
+              "tree",
+              "vendor",
+              "package",
+              "add",
+              "remove",
+              "new",
+              "init"
+            ]
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "More arguments, each one word; no shell sees them."
+          },
+          "profile": {
+            "type": "string",
+            "enum": [
+              "dev",
+              "release"
+            ],
+            "description": "The profile; default: the one selected for the package."
+          },
+          "target": {
+            "type": "string",
+            "description": "The target triple; default: the one selected for the package."
+          },
+          "package": {
+            "type": "string",
+            "description": "The package directory, relative to the workspace folder; default: the package of the active editor."
+          }
+        }
+      }
+    ],
+    "problemPatterns": [
+      {
+        "name": "fracht-compiler",
+        "regexp": "^(.+?):(\\d+):(?:(\\d+):)? (?:fatal )?(error|warning|note): (.*)$",
+        "file": 1,
+        "line": 2,
+        "column": 3,
+        "severity": 4,
+        "message": 5
+      }
+    ],
+    "problemMatchers": [
+      {
+        "name": "fracht",
+        "label": "fracht: compiler and clang-tidy messages",
+        "owner": "fracht",
+        "source": "fracht",
+        "fileLocation": [
+          "autoDetect",
+          "${cwd}"
+        ],
+        "pattern": "$fracht-compiler"
       }
     ]
   },

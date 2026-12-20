@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { after, test } from 'node:test';
@@ -32,9 +32,17 @@ test('passes an argument with shell characters through unchanged', async () => {
 });
 
 test('reports the exit code', async () => {
-  const program = writeFakeFracht(path.join(directory, 'fake'), {});
-  const result = await runCommand({ program, args: ['nonsense'] }, 10_000);
+  const result = await runCommand({ program: process.execPath, args: ['-e', 'process.exit(2)'] }, 10_000);
   assert.equal(result.kind === 'exited' ? result.exitCode : undefined, 2);
+});
+
+test('runs in the working directory it is given', async () => {
+  const result = await runCommand(
+    { program: process.execPath, args: ['-e', 'console.log(process.cwd())'] },
+    10_000,
+    directory,
+  );
+  assert.equal(result.kind === 'exited' ? result.stdout.trim() : undefined, realpathSync(directory));
 });
 
 test('reports a program that does not exist', async () => {
