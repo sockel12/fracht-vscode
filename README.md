@@ -1,7 +1,29 @@
 # fracht for Visual Studio Code
 
 Support for [fracht](https://github.com/sockel12/fracht), a package manager and
-build tool for C++ in the style of Cargo, in Visual Studio Code.
+build tool for C++ in the style of Cargo, in Visual Studio Code: build, test, run
+and debug fracht packages, see the compiler's and clang-tidy's problems in the
+Problems view, and edit `Fracht.toml` with fracht's own language server.
+
+It needs fracht 0.4.0 or newer
+([Installation](https://sockel12.github.io/fracht/getting-started/installation.html))
+and runs on Linux and macOS. The extension is a preview: what it offers may
+still change.
+
+## Installation
+
+Until the extension is on the Visual Studio Marketplace, install it from a
+release: download `fracht-<version>.vsix` from
+[the releases](https://github.com/sockel12/fracht-vscode/releases), then either
+run **Extensions: Install from VSIX...** from the Command Palette and pick the
+file, or run
+
+```console
+$ code --install-extension fracht-<version>.vsix
+```
+
+To check that the file was built by this repository's release workflow:
+`gh attestation verify fracht-<version>.vsix --repo sockel12/fracht-vscode`.
 
 ## Features
 

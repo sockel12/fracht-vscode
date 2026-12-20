@@ -1,0 +1,21 @@
+# Changelog
+
+## 0.1.0 - unreleased
+
+The first version. It needs fracht 0.4.0 or newer and VS Code 1.91 or newer, on
+Linux or macOS.
+
+- fracht's language server (`fracht lsp`) for `Fracht.toml` and fracht's
+  configuration files: diagnostics, completion and hover; highlighting of these
+  files without any other extension; the fracht version in use in the language
+  status.
+- Commands in the Command Palette for building, testing, running, cleaning,
+  formatting, linting, compile commands, dependencies, packaging and new
+  packages, each run as a task; the task type `fracht` for `tasks.json`; the
+  problem matcher `$fracht`.
+- Build, Test and Lint fill the Problems view from fracht's JSON messages.
+- Run and debug programs and test programs of a package, with CodeLLDB, C/C++
+  or LLDB DAP; the debug type `fracht` for `launch.json`.
+- Profile and target selection in the status bar.
+- `build/compile_commands.json` kept current in the background.
+- In a workspace you do not trust, no fracht command runs.
