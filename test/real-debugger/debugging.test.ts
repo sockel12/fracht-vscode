@@ -1,5 +1,5 @@
 import * as assert from 'node:assert/strict';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { frachtApi, root, waitFor, waitForSnapshot } from '../integration/helpers';
@@ -8,6 +8,12 @@ import { frachtApi, root, waitFor, waitForSnapshot } from '../integration/helper
 // debugger extension in the extensions directory of the run (see CONTRIBUTING.md).
 const DEBUGGER = process.env.FRACHT_TEST_DEBUGGER ?? '';
 const TIMEOUT = 300_000;
+// One line per test, for a summary of runs with several debuggers.
+const RESULTS = process.env.FRACHT_TEST_RESULTS;
+// CodeLLDB 1.12.3 (its LLDB 22) crashes when it lists the variables of a googletest test built with
+// GCC, the compiler on Linux here. The day it no longer does, the test fails, so that the order of
+// `auto` on Linux and the readme are looked at again.
+const CODELLDB_CRASHES = DEBUGGER === 'codelldb' && process.platform === 'linux';
 
 interface Stop {
   readonly session: vscode.DebugSession;
@@ -29,6 +35,12 @@ const stops: Stop[] = [];
 const ended = new Set<vscode.DebugSession>();
 const terminalProcesses = new Map<vscode.DebugSession, unknown>();
 const programOutput = new Map<vscode.DebugSession, string>();
+let observed = '';
+
+function observe(text: string): void {
+  observed = text;
+  console.log(`${DEBUGGER}: ${text}`);
+}
 
 // A debug adapter that crashes can leave its requests unanswered and its session open.
 async function request(session: vscode.DebugSession, command: string, args: unknown): Promise<unknown> {
@@ -48,8 +60,8 @@ async function variable(stop: Stop, name: string): Promise<string> {
     });
     const found = list(variables, 'variables').find((candidate) => field(candidate, 'name') === name);
     if (found !== undefined) {
-      console.log(
-        `${DEBUGGER}: stopped in ${String(field(frame, 'name'))} line ${String(field(frame, 'line'))}; ${name} = ${String(field(found, 'value'))}`,
+      observe(
+        `stopped in ${String(field(frame, 'name'))} line ${String(field(frame, 'line'))}; ${name} = ${String(field(found, 'value'))}`,
       );
       return String(field(found, 'value'));
     }
@@ -168,6 +180,15 @@ suite(`debugging with a real ${DEBUGGER}`, () => {
     );
   });
 
+  teardown(function () {
+    const test = this.currentTest;
+    if (RESULTS !== undefined && test !== undefined) {
+      const result = test.state === 'passed' ? 'pass' : `FAIL: ${test.err?.message ?? String(test.state)}`;
+      appendFileSync(RESULTS, `| ${DEBUGGER} | ${test.title} | ${result} | ${observed} |\n`);
+    }
+    observed = '';
+  });
+
   test('stops in main, reads a variable, runs to the end', async function () {
     this.timeout(TIMEOUT);
     assert.equal(await debugToBreakpoint('src/main.cpp', 9, false, 'answer'), '42');
@@ -175,7 +196,23 @@ suite(`debugging with a real ${DEBUGGER}`, () => {
 
   test('stops in a test, reads a variable, runs to the end', async function () {
     this.timeout(TIMEOUT);
-    assert.match(await debugToBreakpoint('tests/hello_test.cpp', 9, true, 'expected'), /Hello from hello!/);
+    const run = debugToBreakpoint('tests/hello_test.cpp', 9, true, 'expected');
+    if (!CODELLDB_CRASHES) {
+      assert.match(await run, /Hello from hello!/);
+      return;
+    }
+    const outcome = await run.then(
+      (value) => ({ crashed: false, detail: value }),
+      (error: unknown) => ({
+        crashed: String(error).includes('the answer of codelldb to variables'),
+        detail: String(error),
+      }),
+    );
+    assert.ok(
+      outcome.crashed,
+      `CodeLLDB no longer crashes on the variables of a googletest test (${outcome.detail}): reconsider its place in auto on Linux, the readme and this test.`,
+    );
+    observe('the expected crash: no answer to the variables request');
   });
 
   test('the program reads standard input and writes its output where the readme says', async function () {
@@ -212,8 +249,8 @@ suite(`debugging with a real ${DEBUGGER}`, () => {
     await waitFor('the end of the session', () => ended.has(session) || undefined, 60_000);
     const input = existsSync(received) ? readFileSync(received, 'utf8').trim() : undefined;
     const inDebugConsole = (programOutput.get(session) ?? '').includes('Hello from hello! 42');
-    console.log(
-      `${DEBUGGER}: terminal ${terminal === undefined ? 'none' : JSON.stringify(terminal.name)}; standard input ${input === undefined ? 'not read' : JSON.stringify(input)}; output ${inDebugConsole ? 'in the Debug Console' : 'not in the Debug Console'}`,
+    observe(
+      `terminal ${terminal === undefined ? 'none' : JSON.stringify(terminal.name)}; standard input ${input === undefined ? 'not read' : JSON.stringify(input)}; output ${inDebugConsole ? 'in the Debug Console' : 'not in the Debug Console'}`,
     );
     if (DEBUGGER === 'cpptools' && process.platform === 'darwin') {
       assert.equal(terminal, undefined);

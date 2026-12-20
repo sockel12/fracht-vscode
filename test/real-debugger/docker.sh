@@ -20,7 +20,8 @@ case ",$debuggers," in *,lldb-dap,*) security="--security-opt seccomp=unconfined
 
 docker build --build-arg "UBUNTU=$ubuntu" --tag "$image" "$repository/test/real-debugger"
 # shellcheck disable=SC2086
-docker run --rm --name "fracht-vsc-real-debuggers-$$" $security \
+# --init: a PID 1 that reaps the processes the tests stop.
+docker run --rm --init --name "fracht-vsc-real-debuggers-$$" $security \
   --volume "$repository:/src:ro" \
   --volume "$archive:/fracht.tar.gz:ro" \
   --env FRACHT_TEST_REAL_DEBUGGERS="$debuggers" \

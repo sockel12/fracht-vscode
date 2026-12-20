@@ -20,7 +20,14 @@ node test/real-debugger/install-debuggers.mjs "$FRACHT_TEST_REAL_DEBUGGERS"
 gdb --version | head -n 1
 lldb --version | head -n 1
 
+export FRACHT_TEST_RESULTS="$HOME/results.md"
+printf '| Debugger | Scenario | Result | Seen |\n|---|---|---|---|\n' >"$FRACHT_TEST_RESULTS"
+
 status=0
 xvfb-run --auto-servernum npm run test:integration || status=1
 FRACHT_TEST_FRACHT="$HOME/fracht/fracht" xvfb-run --auto-servernum npm run test:integration || status=1
+
+. /etc/os-release
+echo "## Real-debugger results (Ubuntu $VERSION_ID, $(uname -m))"
+cat "$FRACHT_TEST_RESULTS"
 exit "$status"
