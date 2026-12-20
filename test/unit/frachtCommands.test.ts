@@ -4,10 +4,12 @@ import {
   addArgs,
   backgroundCompdbArgs,
   checkPackageName,
+  messageSteps,
   newArgs,
   readTaskDefinition,
   TASK_COMMANDS,
   taskArgs,
+  testBuildArgs,
 } from '../../src/core/frachtCommands';
 
 const RELEASE_ARM = { profile: 'release', target: 'aarch64-linux-gnu' } as const;
@@ -41,6 +43,43 @@ describe('taskArgs', () => {
   test('extra arguments come last', () => {
     assert.deepEqual(taskArgs('build', { profile: 'dev' }, ['-j', '2']), ['build', '-j', '2']);
   });
+});
+
+describe('messageSteps', () => {
+  test('build and lint: one command with JSON messages', () => {
+    assert.deepEqual(messageSteps('build', RELEASE_ARM, ['-j', '2']), [
+      {
+        args: ['build', '--message-format', 'json', '--release', '--target', 'aarch64-linux-gnu', '-j', '2'],
+        messages: { kind: 'build', source: 'fracht build' },
+      },
+    ]);
+    assert.deepEqual(messageSteps('tidy', { profile: 'dev' }, ['src/main.cpp']), [
+      { args: ['tidy', '--message-format', 'json', 'src/main.cpp'], messages: { kind: 'lint', source: 'clang-tidy' } },
+    ]);
+  });
+
+  test('test: the tests are built with JSON messages, then run as before', () => {
+    assert.deepEqual(messageSteps('test', { profile: 'release' }, ['--test', 'unit', 'Parser.*', '--', '-v']), [
+      {
+        args: ['test', '--no-run', '--message-format', 'json', '--release', '--test', 'unit'],
+        messages: { kind: 'build', source: 'fracht test' },
+      },
+      { args: ['test', '--release', '--test', 'unit', 'Parser.*', '--', '-v'] },
+    ]);
+  });
+
+  test('the other commands run as they are', () => {
+    for (const command of ['clean', 'fmt-check', 'compdb', 'doctor'] as const) {
+      assert.equal(messageSteps(command, RELEASE_ARM), undefined);
+    }
+  });
+});
+
+test('testBuildArgs keeps the options of fracht test, not the filter and not what follows --', () => {
+  assert.deepEqual(
+    testBuildArgs(['-j', '4', 'Suite.*', '--locked', '--jobs=2', '-C', 'libs/zip', '--', '--gtest_repeat=3']),
+    ['-j', '4', '--locked', '--jobs=2', '-C', 'libs/zip'],
+  );
 });
 
 test('the background refresh never uses the network', () => {

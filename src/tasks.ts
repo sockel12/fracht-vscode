@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import {
+  messageSteps,
   readTaskDefinition,
   TASK_COMMANDS,
   taskArgs,
@@ -8,7 +9,7 @@ import {
   type FrachtCommand,
 } from './core/frachtCommands';
 import type { Selection } from './core/selection';
-import type { BuildProblems } from './buildProblems';
+import type { MessageTasks } from './messageTasks';
 import type { PackageIndex } from './packageIndex';
 import type { SelectionStore } from './selectionStore';
 
@@ -27,7 +28,7 @@ export class FrachtTasks implements vscode.TaskProvider {
     private readonly program: () => string | undefined,
     private readonly packages: PackageIndex,
     private readonly selections: SelectionStore,
-    private readonly problems: BuildProblems,
+    private readonly messages: MessageTasks,
   ) {}
 
   provideTasks(): vscode.Task[] {
@@ -74,7 +75,7 @@ export class FrachtTasks implements vscode.TaskProvider {
       task.name,
       TASK_TYPE,
       resolved,
-      this.problems.problemMatchers(fields.command),
+      [],
     );
   }
 
@@ -97,7 +98,7 @@ export class FrachtTasks implements vscode.TaskProvider {
       name,
       TASK_TYPE,
       this.execution(program, request),
-      this.problems.problemMatchers(request.command),
+      [],
     );
     if (info.group === 'build') {
       task.group = vscode.TaskGroup.Build;
@@ -114,12 +115,23 @@ export class FrachtTasks implements vscode.TaskProvider {
     return task;
   }
 
-  private execution(program: string, request: TaskRequest): vscode.ProcessExecution {
+  // Build, test and lint read fracht's JSON messages; the problem matcher `$fracht` is left for
+  // tasks of the user's own.
+  private execution(program: string, request: TaskRequest): vscode.ProcessExecution | vscode.CustomExecution {
     const selection =
       request.selection ??
       (request.packageDirectory === undefined
         ? { profile: 'dev' as const }
         : this.selections.get(request.packageDirectory));
+    const steps = messageSteps(request.command, selection, request.extraArgs);
+    if (steps !== undefined) {
+      return this.messages.execution({
+        program,
+        steps,
+        workingDirectory: request.workingDirectory,
+        packageDirectory: request.packageDirectory ?? request.workingDirectory,
+      });
+    }
     return new vscode.ProcessExecution(program, taskArgs(request.command, selection, request.extraArgs), {
       cwd: request.workingDirectory,
     });

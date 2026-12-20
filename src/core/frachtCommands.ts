@@ -1,3 +1,4 @@
+import type { ProblemKind } from './problems';
 import { checkTarget, type Selection } from './selection';
 
 // The fracht commands the extension runs as tasks without asking for input.
@@ -31,34 +32,32 @@ interface TaskCommandInfo {
   readonly args: readonly string[];
   readonly profile: boolean;
   readonly target: boolean;
-  readonly compilerMessages: boolean;
   readonly group?: TaskGroupKind;
 }
 
 const INFO: Record<FrachtCommand, TaskCommandInfo> = {
-  build: { label: 'build', args: ['build'], profile: true, target: true, compilerMessages: true, group: 'build' },
-  test: { label: 'test', args: ['test'], profile: true, target: true, compilerMessages: true, group: 'test' },
-  clean: { label: 'clean', args: ['clean'], profile: false, target: false, compilerMessages: false, group: 'clean' },
-  fmt: { label: 'format', args: ['fmt'], profile: false, target: false, compilerMessages: false },
+  build: { label: 'build', args: ['build'], profile: true, target: true, group: 'build' },
+  test: { label: 'test', args: ['test'], profile: true, target: true, group: 'test' },
+  clean: { label: 'clean', args: ['clean'], profile: false, target: false, group: 'clean' },
+  fmt: { label: 'format', args: ['fmt'], profile: false, target: false },
   'fmt-check': {
     label: 'check formatting',
     args: ['fmt', '--check'],
     profile: false,
     target: false,
-    compilerMessages: true,
   },
-  tidy: { label: 'lint', args: ['tidy'], profile: true, target: true, compilerMessages: true },
-  compdb: { label: 'write compile commands', args: ['compdb'], profile: true, target: true, compilerMessages: false },
-  doctor: { label: 'doctor', args: ['doctor'], profile: false, target: true, compilerMessages: false },
-  fetch: { label: 'fetch', args: ['fetch'], profile: false, target: false, compilerMessages: false },
-  update: { label: 'update', args: ['update'], profile: false, target: false, compilerMessages: false },
-  tree: { label: 'dependency tree', args: ['tree'], profile: false, target: false, compilerMessages: false },
-  vendor: { label: 'vendor', args: ['vendor'], profile: false, target: false, compilerMessages: false },
-  package: { label: 'package', args: ['package'], profile: false, target: false, compilerMessages: false },
-  add: { label: 'add a dependency', args: ['add'], profile: false, target: false, compilerMessages: false },
-  remove: { label: 'remove a dependency', args: ['remove'], profile: false, target: false, compilerMessages: false },
-  new: { label: 'new package', args: ['new'], profile: false, target: false, compilerMessages: false },
-  init: { label: 'init', args: ['init'], profile: false, target: false, compilerMessages: false },
+  tidy: { label: 'lint', args: ['tidy'], profile: true, target: true },
+  compdb: { label: 'write compile commands', args: ['compdb'], profile: true, target: true },
+  doctor: { label: 'doctor', args: ['doctor'], profile: false, target: true },
+  fetch: { label: 'fetch', args: ['fetch'], profile: false, target: false },
+  update: { label: 'update', args: ['update'], profile: false, target: false },
+  tree: { label: 'dependency tree', args: ['tree'], profile: false, target: false },
+  vendor: { label: 'vendor', args: ['vendor'], profile: false, target: false },
+  package: { label: 'package', args: ['package'], profile: false, target: false },
+  add: { label: 'add a dependency', args: ['add'], profile: false, target: false },
+  remove: { label: 'remove a dependency', args: ['remove'], profile: false, target: false },
+  new: { label: 'new package', args: ['new'], profile: false, target: false },
+  init: { label: 'init', args: ['init'], profile: false, target: false },
 };
 
 export function isFrachtCommand(value: unknown): value is FrachtCommand {
@@ -82,6 +81,75 @@ export function selectionArgs(command: FrachtCommand, selection: Selection): str
 
 export function taskArgs(command: FrachtCommand, selection: Selection, extra: readonly string[] = []): string[] {
   return [...INFO[command].args, ...selectionArgs(command, selection), ...extra];
+}
+
+// One fracht command of a task. With `messages`, it runs with --message-format json and its
+// problems go into that set; without, its output goes to the terminal as it is.
+export interface RunStep {
+  readonly args: readonly string[];
+  readonly messages?: { readonly kind: ProblemKind; readonly source: string };
+}
+
+const MESSAGE_FORMAT = ['--message-format', 'json'];
+
+// The options of `fracht test` that take a value; everything else that does not start with `-` is
+// the filter.
+const TEST_OPTIONS_WITH_VALUE = new Set(['-j', '--jobs', '--target', '--test', '-C', '--directory']);
+
+// What of the arguments of `fracht test` also fits `fracht test --no-run`: neither a filter nor
+// arguments after `--` do.
+export function testBuildArgs(args: readonly string[]): string[] {
+  const kept: string[] = [];
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index] ?? '';
+    if (arg === '--') {
+      break;
+    }
+    if (!arg.startsWith('-')) {
+      continue;
+    }
+    kept.push(arg);
+    const value = args[index + 1];
+    if (TEST_OPTIONS_WITH_VALUE.has(arg) && value !== undefined) {
+      kept.push(value);
+      index++;
+    }
+  }
+  return kept;
+}
+
+// The commands a task runs, for the commands whose problems come from fracht's JSON messages;
+// undefined for the others, which run as they are. `fracht test` gives no JSON while the tests
+// write to standard output, so its task first builds the tests with JSON and then runs them.
+export function messageSteps(
+  command: FrachtCommand,
+  selection: Selection,
+  extra: readonly string[] = [],
+): RunStep[] | undefined {
+  const options = selectionArgs(command, selection);
+  switch (command) {
+    case 'build':
+      return [
+        {
+          args: ['build', ...MESSAGE_FORMAT, ...options, ...extra],
+          messages: { kind: 'build', source: 'fracht build' },
+        },
+      ];
+    case 'tidy':
+      return [
+        { args: ['tidy', ...MESSAGE_FORMAT, ...options, ...extra], messages: { kind: 'lint', source: 'clang-tidy' } },
+      ];
+    case 'test':
+      return [
+        {
+          args: ['test', '--no-run', ...MESSAGE_FORMAT, ...options, ...testBuildArgs(extra)],
+          messages: { kind: 'build', source: 'fracht test' },
+        },
+        { args: taskArgs(command, selection, extra) },
+      ];
+    default:
+      return undefined;
+  }
 }
 
 // What the background refresh of compile_commands.json runs. --offline: nobody asked for it, so it

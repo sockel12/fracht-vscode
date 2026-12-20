@@ -9,12 +9,13 @@ import {
   type FrachtStatus,
 } from './core/discovery';
 import { serverGaveUpMessage, serverStartFailedMessage, statusMessage } from './core/messages';
-import { frachtHome, servedFilePatterns, type FilePattern } from './core/servedFiles';
+import { frachtHome, isServedFile, servedFilePatterns, type FilePattern } from './core/servedFiles';
 import { summarize, type ServerState } from './core/statusSummary';
-import { compilerTextProblems } from './buildProblems';
+import { BuildProblems } from './buildProblems';
 import { FrachtCommands } from './commands';
 import { CompileCommands } from './compileCommands';
 import { editorDocumentSelector, LanguageServer } from './languageServer';
+import { MessageTasks } from './messageTasks';
 import { PackageIndex } from './packageIndex';
 import { SelectionStatus } from './selectionStatus';
 import { SelectionStore } from './selectionStore';
@@ -34,6 +35,7 @@ export interface Snapshot {
   readonly selectionStatus: string | undefined;
   readonly compileCommandsRuns: number;
   readonly compileCommandsFailures: Readonly<Record<string, string>>;
+  readonly lastTaskOutput: string;
 }
 
 // What `activate` returns. The integration tests read it; nothing else should rely on it.
@@ -51,6 +53,7 @@ export class FrachtExtension implements vscode.Disposable {
   private readonly compileCommands: CompileCommands;
   private readonly selectionStatus: SelectionStatus;
   private readonly commands: FrachtCommands;
+  private readonly messageTasks: MessageTasks;
   private readonly files: readonly FilePattern[];
   private readonly workingDirectory: string | undefined;
   private readonly disposables: { dispose(): unknown }[] = [];
@@ -75,7 +78,8 @@ export class FrachtExtension implements vscode.Disposable {
     });
     this.workingDirectory = vscode.workspace.workspaceFolders?.find((folder) => folder.uri.scheme === 'file')?.uri
       .fsPath;
-    this.files = servedFilePatterns(frachtHome(process.env, this.workingDirectory ?? os.homedir()));
+    const home = frachtHome(process.env, this.workingDirectory ?? os.homedir());
+    this.files = servedFilePatterns(home);
     this.statusItem = vscode.languages.createLanguageStatusItem('fracht.status', editorDocumentSelector(this.files));
     this.statusItem.name = 'fracht';
     this.updateStatusItem();
@@ -85,7 +89,11 @@ export class FrachtExtension implements vscode.Disposable {
     const selections = new SelectionStore(workspaceState);
     this.compileCommands = new CompileCommands(this.log, program, this.packages, selections, workspaceState);
     this.selectionStatus = new SelectionStatus(this.packages, selections, this.compileCommands);
-    const tasks = new FrachtTasks(program, this.packages, selections, compilerTextProblems);
+    const problems = new BuildProblems(this.packages);
+    // The language server reports a mistake in these files as you type; a build would report it again.
+    const checkedLive = (file: string): boolean => isServedFile(file, home) && this.server.currentState === 'running';
+    this.messageTasks = new MessageTasks(this.log, problems, checkedLive);
+    const tasks = new FrachtTasks(program, this.packages, selections, this.messageTasks);
     this.commands = new FrachtCommands(
       program,
       () => {
@@ -104,6 +112,8 @@ export class FrachtExtension implements vscode.Disposable {
       selections,
       this.compileCommands,
       this.selectionStatus,
+      problems,
+      this.messageTasks,
       this.commands,
       vscode.tasks.registerTaskProvider(TASK_TYPE, tasks),
       vscode.commands.registerCommand(RESTART_COMMAND, () => this.restart()),
@@ -134,6 +144,7 @@ export class FrachtExtension implements vscode.Disposable {
       selectionStatus: this.selectionStatus.text,
       compileCommandsRuns: this.compileCommands.state.runs,
       compileCommandsFailures: Object.fromEntries(this.compileCommands.state.failures),
+      lastTaskOutput: this.messageTasks.lastOutput,
     }),
     dependencyNames: (packageDirectory) => this.commands.dependencyNames(packageDirectory),
   };
