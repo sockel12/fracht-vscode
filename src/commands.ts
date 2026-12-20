@@ -104,15 +104,26 @@ export class FrachtCommands implements vscode.Disposable {
 
   private async run(program: string, request: TaskRequest): Promise<number | undefined> {
     const task = this.tasks.create(program, request, this.packages.packages.length > 1);
-    const execution = await vscode.tasks.executeTask(task);
-    return new Promise((resolve) => {
-      const listener = vscode.tasks.onDidEndTaskProcess((event) => {
-        if (event.execution === execution) {
-          listener.dispose();
-          resolve(event.exitCode);
-        }
-      });
+    // A short process can end before executeTask resolves, so the listener starts first.
+    const ended: vscode.TaskProcessEndEvent[] = [];
+    let report: ((event: vscode.TaskProcessEndEvent) => void) | undefined;
+    const listener = vscode.tasks.onDidEndTaskProcess((event) => {
+      ended.push(event);
+      report?.(event);
     });
+    try {
+      const execution = await vscode.tasks.executeTask(task);
+      return await new Promise((resolve) => {
+        report = (event): void => {
+          if (event.execution === execution) {
+            resolve(event.exitCode);
+          }
+        };
+        ended.forEach(report);
+      });
+    } finally {
+      listener.dispose();
+    }
   }
 
   private async addDependency(name: unknown, requirement: unknown, dev: unknown): Promise<number | undefined> {

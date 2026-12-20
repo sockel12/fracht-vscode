@@ -57,6 +57,11 @@ suite('commands and tasks', () => {
     const problems = await waitFor('three problems in src/main.cpp', () => {
       const found = vscode.languages.getDiagnostics(main).filter((d) => d.source === 'fracht');
       return found.length >= 3 ? found : undefined;
+    }).catch((error: unknown) => {
+      const all = vscode.languages
+        .getDiagnostics()
+        .map(([uri, list]) => `${uri.fsPath}: ${list.map((d) => d.message).join(' | ')}`);
+      throw new Error(`${String(error)}; all problems: ${all.join('; ')}`);
     });
     const summary = problems
       .map((d) => [d.range.start.line, d.range.start.character, d.severity, d.message])
