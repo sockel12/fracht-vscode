@@ -96,7 +96,7 @@
             "lldb-dap"
           ],
           "enumDescriptions": [
-            "The first one installed: CodeLLDB, then LLDB DAP, then C/C++ on macOS; CodeLLDB, then C/C++ (with gdb in PATH), then LLDB DAP on Linux.",
+            "The first one installed: CodeLLDB, then LLDB DAP, then C/C++ on macOS; C/C++ (with gdb in PATH), then LLDB DAP, then CodeLLDB on Linux.",
             "CodeLLDB (vadimcn.vscode-lldb)",
             "C/C++ (ms-vscode.cpptools), with lldb on macOS and gdb on Linux",
             "LLDB DAP (llvm-vs-code-extensions.lldb-dap)"

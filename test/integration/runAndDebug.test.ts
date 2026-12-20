@@ -182,17 +182,23 @@ suite('debug', () => {
     await openFixture('src/main.cpp');
     const before = sessions().length;
     const callsBefore = calls().length;
-    assert.equal(await vscode.commands.executeCommand('fracht.debug', 'hello'), true);
-    assert.deepEqual(await nextSession(before), {
-      type: 'lldb',
-      request: 'launch',
-      name: 'Debug hello',
-      program: program('hello'),
-      args: [],
-      cwd: root(),
-      env: {},
-      terminal: 'integrated',
-    });
+    assert.equal(await withGdb(true, () => vscode.commands.executeCommand('fracht.debug', 'hello')), true);
+    const common = { request: 'launch', name: 'Debug hello', program: program('hello'), args: [], cwd: root() };
+    assert.deepEqual(
+      await nextSession(before),
+      process.platform === 'darwin'
+        ? { ...common, type: 'lldb', env: {}, terminal: 'integrated' }
+        : {
+            ...common,
+            type: 'cppdbg',
+            environment: [],
+            MIMode: 'gdb',
+            externalConsole: false,
+            setupCommands: [
+              { description: 'Enable pretty-printing for gdb', text: '-enable-pretty-printing', ignoreFailures: true },
+            ],
+          },
+    );
     assert.deepEqual(
       calls()
         .slice(callsBefore)
@@ -200,6 +206,15 @@ suite('debug', () => {
         .map((c) => c.args.join(' ')),
       ['metadata', 'build --message-format json', 'metadata'],
     );
+  });
+
+  test('on Linux without gdb, auto takes LLDB DAP before CodeLLDB', async function () {
+    if (process.platform === 'darwin') {
+      this.skip();
+    }
+    const before = sessions().length;
+    assert.equal(await withGdb(false, () => vscode.commands.executeCommand('fracht.debug', 'hello')), true);
+    assert.equal((await nextSession(before)).type, 'lldb-dap');
   });
 
   test('a test program with C/C++: built with fracht test --no-run', async () => {
@@ -249,6 +264,7 @@ suite('debug', () => {
   });
 
   test('a configuration of type fracht in launch.json', async () => {
+    await setDebugger('codelldb');
     writeFileSync(
       path.join(root(), '.vscode', 'launch.json'),
       JSON.stringify({

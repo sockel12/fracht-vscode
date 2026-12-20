@@ -20,13 +20,13 @@ export const DEBUGGER_INFO: Readonly<Record<Debugger, DebuggerInfo>> = {
   'lldb-dap': { extension: 'llvm-vs-code-extensions.lldb-dap', title: 'LLDB DAP', type: 'lldb-dap' },
 };
 
-// CodeLLDB first everywhere: it brings its own LLDB, and gives the program the integrated terminal.
-// Many install C/C++ for IntelliSense alone, so it says less about a wish to debug with it; on macOS
-// it also cannot give the program a terminal (lldb-mi), so lldb-dap, which can, comes before it
-// there. On Linux, C/C++ needs gdb, and lldb-dap an lldb-dap program, which few distributions install
-// by default.
+// On macOS, CodeLLDB first: it brings its own LLDB. Many install C/C++ for IntelliSense alone, and
+// it cannot give the program a terminal there (lldb-mi), so lldb-dap, which can, comes before it.
+// On Linux, GCC is the usual compiler and gdb reads its debug information; CodeLLDB's own LLDB 22
+// crashes listing the variables of a googletest test built with GCC (CodeLLDB 1.12.3, Ubuntu 24.04
+// and 26.04), so it comes last. C/C++ is taken only with gdb in PATH.
 export function autoOrder(platform: Platform): readonly Debugger[] {
-  return platform === 'darwin' ? ['codelldb', 'lldb-dap', 'cpptools'] : ['codelldb', 'cpptools', 'lldb-dap'];
+  return platform === 'darwin' ? ['codelldb', 'lldb-dap', 'cpptools'] : ['cpptools', 'lldb-dap', 'codelldb'];
 }
 
 export function readDebuggerSetting(value: unknown): DebuggerSetting {

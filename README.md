@@ -114,8 +114,8 @@ The debugger is an extension you install; this one brings none:
 [C/C++](https://marketplace.visualstudio.com/items?itemName=ms-vscode.cpptools)
 or [LLDB DAP](https://marketplace.visualstudio.com/items?itemName=llvm-vs-code-extensions.lldb-dap).
 The setting `fracht.debug.debugger` chooses; `auto` takes the first installed of
-CodeLLDB, LLDB DAP, C/C++ on macOS, and CodeLLDB, C/C++ (if `gdb` is in `PATH`),
-LLDB DAP on Linux. The program gets the integrated terminal, except with C/C++ on
+CodeLLDB, LLDB DAP, C/C++ on macOS, and C/C++ (if `gdb` is in `PATH`), LLDB DAP,
+CodeLLDB on Linux. The program gets the integrated terminal, except with C/C++ on
 macOS, where its output goes to the Debug Console and it cannot read input.
 
 On Linux:
@@ -125,8 +125,9 @@ On Linux:
 - LLDB DAP works with `lldb-dap` 18 and newer, and looks for it in `PATH`.
   Ubuntu 24.04's `lldb` package installs it only as `lldb-dap-18`; set
   `lldb-dap.executable-path` to `/usr/bin/lldb-dap-18`.
-- CodeLLDB 1.12.3 crashes when it shows the variables of a googletest test built
-  with GCC; breakpoints in programs work. C/C++ with gdb and LLDB DAP show them.
+- CodeLLDB comes last: CodeLLDB 1.12.3 crashes when it shows the variables of a
+  googletest test built with GCC, the usual compiler there; C/C++ with gdb and
+  LLDB DAP show them. Set `fracht.debug.debugger` to `codelldb` to use it anyway.
 - In a container, LLDB DAP cannot start the program under Docker's default
   seccomp profile (`personality set failed: Operation not permitted`); start the
   container with `--security-opt seccomp=unconfined`. C/C++ with gdb and CodeLLDB

@@ -17,9 +17,20 @@ import {
 const ALL = new Set<Debugger>(['codelldb', 'cpptools', 'lldb-dap']);
 
 describe('chooseDebugger', () => {
-  test('auto takes CodeLLDB first on both systems', () => {
+  test('auto takes CodeLLDB first on macOS', () => {
     assert.deepEqual(chooseDebugger('auto', ALL, 'darwin', true), { kind: 'chosen', debugger: 'codelldb' });
-    assert.deepEqual(chooseDebugger('auto', ALL, 'linux', true), { kind: 'chosen', debugger: 'codelldb' });
+    assert.deepEqual(chooseDebugger('auto', ALL, 'darwin', false), { kind: 'chosen', debugger: 'codelldb' });
+  });
+
+  test('on Linux, auto takes C/C++ with gdb, then LLDB DAP, then CodeLLDB', () => {
+    assert.deepEqual(chooseDebugger('auto', ALL, 'linux', true), { kind: 'chosen', debugger: 'cpptools' });
+    assert.deepEqual(chooseDebugger('auto', ALL, 'linux', false), { kind: 'chosen', debugger: 'lldb-dap' });
+    const lldbs = new Set<Debugger>(['codelldb', 'lldb-dap']);
+    assert.deepEqual(chooseDebugger('auto', lldbs, 'linux', true), { kind: 'chosen', debugger: 'lldb-dap' });
+    const withCodelldb = new Set<Debugger>(['codelldb', 'cpptools']);
+    assert.deepEqual(chooseDebugger('auto', withCodelldb, 'linux', true), { kind: 'chosen', debugger: 'cpptools' });
+    assert.deepEqual(chooseDebugger('auto', withCodelldb, 'linux', false), { kind: 'chosen', debugger: 'codelldb' });
+    assert.deepEqual(chooseDebugger('codelldb', ALL, 'linux', true), { kind: 'chosen', debugger: 'codelldb' });
   });
 
   test('on macOS, lldb-dap before C/C++, which cannot give the program a terminal there', () => {
