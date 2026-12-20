@@ -101,23 +101,7 @@ suite('commands and tasks', () => {
     const build = tasks.find((task) => task.name === `build (${path.basename(root())})`);
     assert.equal(build?.group?.id, vscode.TaskGroup.Build.id);
     assert.equal(tasks.find((task) => task.name === 'test (zip)')?.group?.id, vscode.TaskGroup.Test.id);
-    mkdirSync(path.join(root(), '.vscode'), { recursive: true });
-    writeFileSync(
-      path.join(root(), '.vscode', 'tasks.json'),
-      JSON.stringify({
-        version: '2.0.0',
-        tasks: [
-          {
-            type: 'fracht',
-            label: 'release build of zip',
-            command: 'build',
-            profile: 'release',
-            args: ['-j', '2'],
-            package: 'libs/zip',
-          },
-        ],
-      }),
-    );
+    // The fixture's .vscode/tasks.json: a file written now is noticed late by some VS Code versions.
     const configured = await waitFor('the task of tasks.json', async () =>
       (await vscode.tasks.fetchTasks({ type: 'fracht' })).find((task) => task.name === 'release build of zip'),
     );

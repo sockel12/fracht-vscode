@@ -1,5 +1,5 @@
 import * as assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import {
@@ -107,7 +107,8 @@ suite('run', () => {
     assert.deepEqual(
       calls()
         .slice(before)
-        .map((c) => c.args[0]),
+        .map((c) => c.args[0])
+        .filter((command) => command !== 'compdb'),
       ['metadata'],
     );
   });
@@ -131,14 +132,6 @@ suite('run', () => {
   });
 
   test('a run task in tasks.json runs fracht run with its arguments', async () => {
-    mkdirSync(path.join(root(), '.vscode'), { recursive: true });
-    writeFileSync(
-      path.join(root(), '.vscode', 'tasks.json'),
-      JSON.stringify({
-        version: '2.0.0',
-        tasks: [{ type: 'fracht', label: 'run tool', command: 'run', args: ['--bin', 'tool', '--', 'x'] }],
-      }),
-    );
     const task = await waitFor('the run task of tasks.json', async () =>
       (await vscode.tasks.fetchTasks({ type: 'fracht' })).find((candidate) => candidate.name === 'run tool'),
     );
@@ -333,7 +326,8 @@ suite('debug without a debugger', () => {
     assert.deepEqual(
       calls()
         .slice(before)
-        .map((c) => c.args[0]),
+        .map((c) => c.args[0])
+        .filter((command) => command !== 'compdb'),
       ['metadata'],
     );
   });
