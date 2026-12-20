@@ -11,6 +11,7 @@ import {
   noDebuggerMessage,
   readDebuggerSetting,
   readFrachtLaunch,
+  type Debugger,
   type Platform,
 } from './core/debugging';
 import { findOnPath } from './core/discovery';
@@ -49,7 +50,7 @@ function error(text: string, actions: UserMessage['actions'] = []): UserMessage 
 
 export class RunAndDebug implements vscode.Disposable, vscode.DebugConfigurationProvider {
   private readonly disposables: { dispose(): unknown }[] = [];
-  private readonly platform: Platform = process.platform === 'darwin' ? 'darwin' : 'linux';
+  private readonly platform = currentPlatform();
 
   constructor(
     private readonly log: vscode.LogOutputChannel,
@@ -392,22 +393,32 @@ export class RunAndDebug implements vscode.Disposable, vscode.DebugConfiguration
     return { ...resolved };
   }
 
-  private chooseDebugger(): (typeof DEBUGGERS)[number] | undefined {
-    const installed = new Set(
-      DEBUGGERS.filter((name) => vscode.extensions.getExtension(DEBUGGER_INFO[name].extension) !== undefined),
-    );
-    const setting = readDebuggerSetting(vscode.workspace.getConfiguration('fracht').get<unknown>('debug.debugger'));
-    const hasGdb = findOnPath('gdb', process.env.PATH, isExecutableFile) !== undefined;
-    const choice = chooseDebugger(setting, installed, this.platform, hasGdb);
-    switch (choice.kind) {
-      case 'chosen':
-        return choice.debugger;
-      case 'none-installed':
-        this.notifier.show(error(noDebuggerMessage(), ['show-debuggers']));
-        return undefined;
-      case 'not-installed':
-        this.notifier.show(error(debuggerMissingMessage(choice.wanted), ['show-debuggers', 'open-debugger-setting']));
-        return undefined;
-    }
+  private chooseDebugger(): Debugger | undefined {
+    return chooseInstalledDebugger(this.notifier, this.platform);
+  }
+}
+
+export function currentPlatform(): Platform {
+  return process.platform === 'darwin' ? 'darwin' : 'linux';
+}
+
+// The debugger that fracht.debug.debugger and the installed extensions give; when there is none,
+// a message says what to install.
+export function chooseInstalledDebugger(notifier: Notifier, platform: Platform): Debugger | undefined {
+  const installed = new Set(
+    DEBUGGERS.filter((name) => vscode.extensions.getExtension(DEBUGGER_INFO[name].extension) !== undefined),
+  );
+  const setting = readDebuggerSetting(vscode.workspace.getConfiguration('fracht').get<unknown>('debug.debugger'));
+  const hasGdb = findOnPath('gdb', process.env.PATH, isExecutableFile) !== undefined;
+  const choice = chooseDebugger(setting, installed, platform, hasGdb);
+  switch (choice.kind) {
+    case 'chosen':
+      return choice.debugger;
+    case 'none-installed':
+      notifier.show(error(noDebuggerMessage(), ['show-debuggers']));
+      return undefined;
+    case 'not-installed':
+      notifier.show(error(debuggerMissingMessage(choice.wanted), ['show-debuggers', 'open-debugger-setting']));
+      return undefined;
   }
 }

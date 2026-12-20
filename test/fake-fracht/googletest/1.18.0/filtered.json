@@ -1,0 +1,136 @@
+{
+  "tests": 5,
+  "failures": 2,
+  "disabled": 0,
+  "errors": 0,
+  "timestamp": "2026-12-20T21:25:43Z",
+  "time": "0s",
+  "name": "AllTests",
+  "testsuites": [
+    {
+      "name": "Arithmetic",
+      "tests": 1,
+      "failures": 1,
+      "disabled": 0,
+      "errors": 0,
+      "timestamp": "2026-12-20T21:25:43Z",
+      "time": "0s",
+      "testsuite": [
+        {
+          "name": "Adds",
+          "file": "\/home\/you\/cxx17\/tests\/sample_test.cpp",
+          "line": 22,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-12-20T21:25:43Z",
+          "time": "0s",
+          "classname": "Arithmetic",
+          "failures": [
+            {
+              "failure": "\/home\/you\/cxx17\/tests\/sample_test.cpp:25\nValue of: sum == 5\n  Actual: false\nExpected: true\n",
+              "type": ""
+            },
+            {
+              "failure": "\/home\/you\/cxx17\/tests\/sample_test.cpp:26\nExpected equality of these values:\n  5\n  sum\n    Which is: 4\ntwo and two\n",
+              "type": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Sizes\/0",
+      "tests": 1,
+      "failures": 0,
+      "disabled": 0,
+      "errors": 0,
+      "timestamp": "2026-12-20T21:25:43Z",
+      "time": "0s",
+      "testsuite": [
+        {
+          "name": "AtLeastOne",
+          "type_param": "char",
+          "file": "\/home\/you\/cxx17\/tests\/sample_test.cpp",
+          "line": 65,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-12-20T21:25:43Z",
+          "time": "0s",
+          "classname": "Sizes\/0"
+        }
+      ]
+    },
+    {
+      "name": "Sizes\/1",
+      "tests": 1,
+      "failures": 0,
+      "disabled": 0,
+      "errors": 0,
+      "timestamp": "2026-12-20T21:25:43Z",
+      "time": "0s",
+      "testsuite": [
+        {
+          "name": "AtLeastOne",
+          "type_param": "int",
+          "file": "\/home\/you\/cxx17\/tests\/sample_test.cpp",
+          "line": 65,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-12-20T21:25:43Z",
+          "time": "0s",
+          "classname": "Sizes\/1"
+        }
+      ]
+    },
+    {
+      "name": "Sizes\/2",
+      "tests": 1,
+      "failures": 0,
+      "disabled": 0,
+      "errors": 0,
+      "timestamp": "2026-12-20T21:25:43Z",
+      "time": "0s",
+      "testsuite": [
+        {
+          "name": "AtLeastOne",
+          "type_param": "long",
+          "file": "\/home\/you\/cxx17\/tests\/sample_test.cpp",
+          "line": 65,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-12-20T21:25:43Z",
+          "time": "0s",
+          "classname": "Sizes\/2"
+        }
+      ]
+    },
+    {
+      "name": "Small\/Parity",
+      "tests": 1,
+      "failures": 1,
+      "disabled": 0,
+      "errors": 0,
+      "timestamp": "2026-12-20T21:25:43Z",
+      "time": "0s",
+      "testsuite": [
+        {
+          "name": "IsEven\/1",
+          "value_param": "3",
+          "file": "\/home\/you\/cxx17\/tests\/sample_test.cpp",
+          "line": 45,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-12-20T21:25:43Z",
+          "time": "0s",
+          "classname": "Small\/Parity",
+          "failures": [
+            {
+              "failure": "\/home\/you\/cxx17\/tests\/sample_test.cpp:46\nExpected equality of these values:\n  0\n  GetParam() % 2\n    Which is: 1\n",
+              "type": ""
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

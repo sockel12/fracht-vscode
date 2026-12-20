@@ -16,6 +16,9 @@ Linux or macOS.
 - Build, Test and Lint fill the Problems view from fracht's JSON messages.
 - Run and debug programs and test programs of a package, with CodeLLDB, C/C++
   or LLDB DAP; the debug type `fracht` for `launch.json`.
+- The Testing view shows the test programs of every package and, for googletest,
+  their suites and tests at their place in the source; it runs and debugs them
+  with results per test, and builds only when asked.
 - Profile and target selection in the status bar.
 - `build/compile_commands.json` kept current in the background.
 - In a workspace you do not trust, no fracht command runs.

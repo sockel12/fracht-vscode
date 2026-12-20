@@ -1,0 +1,264 @@
+{
+  "tests": 17,
+  "failures": 3,
+  "disabled": 1,
+  "errors": 0,
+  "timestamp": "2026-12-20T21:25:37Z",
+  "time": "0s",
+  "name": "AllTests",
+  "testsuites": [
+    {
+      "name": "Greeting",
+      "tests": 3,
+      "failures": 1,
+      "disabled": 1,
+      "errors": 0,
+      "time": "0s",
+      "testsuite": [
+        {
+          "name": "SaysHello",
+          "status": "RUN",
+          "time": "0s",
+          "classname": "Greeting"
+        },
+        {
+          "name": "IsShort",
+          "status": "RUN",
+          "time": "0s",
+          "classname": "Greeting",
+          "failures": [
+            {
+              "failure": "\/home\/you\/cxx98\/tests\/sample_test.cpp:19\nExpected equality of these values:\n  std::string(\"Hi\")\n    Which is: \"Hi\"\n  greeting()\n    Which is: \"Hello\"",
+              "type": ""
+            }
+          ]
+        },
+        {
+          "name": "DISABLED_Later",
+          "status": "NOTRUN",
+          "time": "0s",
+          "classname": "Greeting"
+        }
+      ]
+    },
+    {
+      "name": "Arithmetic",
+      "tests": 2,
+      "failures": 1,
+      "disabled": 0,
+      "errors": 0,
+      "time": "0s",
+      "testsuite": [
+        {
+          "name": "Adds",
+          "status": "RUN",
+          "time": "0s",
+          "classname": "Arithmetic",
+          "failures": [
+            {
+              "failure": "\/home\/you\/cxx98\/tests\/sample_test.cpp:25\nValue of: sum == 5\n  Actual: false\nExpected: true",
+              "type": ""
+            },
+            {
+              "failure": "\/home\/you\/cxx98\/tests\/sample_test.cpp:26\nExpected equality of these values:\n  5\n  sum\n    Which is: 4\ntwo and two",
+              "type": ""
+            }
+          ]
+        },
+        {
+          "name": "Multiplies",
+          "status": "RUN",
+          "time": "0s",
+          "classname": "Arithmetic"
+        }
+      ]
+    },
+    {
+      "name": "Counter",
+      "tests": 1,
+      "failures": 0,
+      "disabled": 0,
+      "errors": 0,
+      "time": "0s",
+      "testsuite": [
+        {
+          "name": "StartsAtZero",
+          "status": "RUN",
+          "time": "0s",
+          "classname": "Counter"
+        }
+      ]
+    },
+    {
+      "name": "Sizes\/0",
+      "tests": 1,
+      "failures": 0,
+      "disabled": 0,
+      "errors": 0,
+      "time": "0s",
+      "testsuite": [
+        {
+          "name": "AtLeastOne",
+          "type_param": "char",
+          "status": "RUN",
+          "time": "0s",
+          "classname": "Sizes\/0"
+        }
+      ]
+    },
+    {
+      "name": "Sizes\/1",
+      "tests": 1,
+      "failures": 0,
+      "disabled": 0,
+      "errors": 0,
+      "time": "0s",
+      "testsuite": [
+        {
+          "name": "AtLeastOne",
+          "type_param": "int",
+          "status": "RUN",
+          "time": "0s",
+          "classname": "Sizes\/1"
+        }
+      ]
+    },
+    {
+      "name": "Sizes\/2",
+      "tests": 1,
+      "failures": 0,
+      "disabled": 0,
+      "errors": 0,
+      "time": "0s",
+      "testsuite": [
+        {
+          "name": "AtLeastOne",
+          "type_param": "long",
+          "status": "RUN",
+          "time": "0s",
+          "classname": "Sizes\/2"
+        }
+      ]
+    },
+    {
+      "name": "Numbers\/Shapes\/0",
+      "tests": 1,
+      "failures": 0,
+      "disabled": 0,
+      "errors": 0,
+      "time": "0s",
+      "testsuite": [
+        {
+          "name": "IsDefaultConstructible",
+          "type_param": "char",
+          "status": "RUN",
+          "time": "0s",
+          "classname": "Numbers\/Shapes\/0"
+        }
+      ]
+    },
+    {
+      "name": "Numbers\/Shapes\/1",
+      "tests": 1,
+      "failures": 0,
+      "disabled": 0,
+      "errors": 0,
+      "time": "0s",
+      "testsuite": [
+        {
+          "name": "IsDefaultConstructible",
+          "type_param": "int",
+          "status": "RUN",
+          "time": "0s",
+          "classname": "Numbers\/Shapes\/1"
+        }
+      ]
+    },
+    {
+      "name": "Numbers\/Shapes\/2",
+      "tests": 1,
+      "failures": 0,
+      "disabled": 0,
+      "errors": 0,
+      "time": "0s",
+      "testsuite": [
+        {
+          "name": "IsDefaultConstructible",
+          "type_param": "long",
+          "status": "RUN",
+          "time": "0s",
+          "classname": "Numbers\/Shapes\/2"
+        }
+      ]
+    },
+    {
+      "name": "Slow",
+      "tests": 1,
+      "failures": 0,
+      "disabled": 0,
+      "errors": 0,
+      "time": "0s",
+      "testsuite": [
+        {
+          "name": "TakesItsTime",
+          "status": "RUN",
+          "time": "0s",
+          "classname": "Slow"
+        }
+      ]
+    },
+    {
+      "name": "Crash",
+      "tests": 1,
+      "failures": 0,
+      "disabled": 0,
+      "errors": 0,
+      "time": "0s",
+      "testsuite": [
+        {
+          "name": "Aborts",
+          "status": "RUN",
+          "time": "0s",
+          "classname": "Crash"
+        }
+      ]
+    },
+    {
+      "name": "Small\/Parity",
+      "tests": 3,
+      "failures": 1,
+      "disabled": 0,
+      "errors": 0,
+      "time": "0s",
+      "testsuite": [
+        {
+          "name": "IsEven\/0",
+          "value_param": "2",
+          "status": "RUN",
+          "time": "0s",
+          "classname": "Small\/Parity"
+        },
+        {
+          "name": "IsEven\/1",
+          "value_param": "3",
+          "status": "RUN",
+          "time": "0s",
+          "classname": "Small\/Parity",
+          "failures": [
+            {
+              "failure": "\/home\/you\/cxx98\/tests\/sample_test.cpp:46\nExpected equality of these values:\n  0\n  GetParam() % 2\n    Which is: 1",
+              "type": ""
+            }
+          ]
+        },
+        {
+          "name": "IsEven\/2",
+          "value_param": "4",
+          "status": "RUN",
+          "time": "0s",
+          "classname": "Small\/Parity"
+        }
+      ]
+    }
+  ]
+}

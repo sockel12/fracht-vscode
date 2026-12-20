@@ -1,7 +1,7 @@
 {
   "name": "fracht",
   "displayName": "fracht",
-  "description": "fracht, the package manager and build tool for C++, in VS Code: build, test, run and debug packages, problems from the compiler and clang-tidy, and a language server for Fracht.toml.",
+  "description": "fracht, the package manager and build tool for C++, in VS Code: build, test, run and debug packages, their tests in the Testing view, problems from the compiler and clang-tidy, and a language server for Fracht.toml.",
   "version": "0.1.0",
   "publisher": "sockel12",
   "preview": true,
@@ -22,7 +22,8 @@
   "categories": [
     "Programming Languages",
     "Linters",
-    "Debuggers"
+    "Debuggers",
+    "Testing"
   ],
   "keywords": [
     "fracht",
@@ -48,7 +49,7 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "In a workspace you do not trust, the setting fracht.path is taken only from your user settings, never from the workspace, so that a workspace cannot choose the program the extension starts.",
+      "description": "In a workspace you do not trust, the setting fracht.path is taken only from your user settings, never from the workspace, so that a workspace cannot choose the program the extension starts; fracht's commands, tasks, run, debug and the tests in the Testing view are not available.",
       "restrictedConfigurations": [
         "fracht.path"
       ]

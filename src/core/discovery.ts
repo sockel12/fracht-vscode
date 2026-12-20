@@ -59,7 +59,12 @@ export type ProcessResult =
       readonly stdout: string;
       readonly stderr: string;
     }
-  | { readonly kind: 'spawn-failed'; readonly code: string | undefined; readonly message: string };
+  | {
+      readonly kind: 'spawn-failed';
+      readonly code: string | undefined;
+      readonly errno?: number;
+      readonly message: string;
+    };
 
 export type ProgramSource = 'path' | 'setting';
 

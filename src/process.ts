@@ -10,34 +10,57 @@ export function runCommand(
   workingDirectory?: string,
 ): Promise<ProcessResult> {
   return new Promise((resolve) => {
-    execFile(
-      command.program,
-      [...command.args],
-      {
-        timeout: timeoutMilliseconds,
-        encoding: 'utf8',
-        windowsHide: true,
-        shell: false,
-        maxBuffer: 16 * 1024 * 1024,
-        ...(workingDirectory === undefined ? {} : { cwd: workingDirectory }),
-      },
-      (error, stdout, stderr) => {
-        if (error === null) {
-          resolve({ kind: 'exited', exitCode: 0, signal: null, stdout, stderr });
-        } else if (typeof error.code === 'number' || error.signal !== undefined) {
-          resolve({
-            kind: 'exited',
-            exitCode: typeof error.code === 'number' ? error.code : null,
-            signal: error.signal ?? null,
-            stdout,
-            stderr,
-          });
-        } else {
-          resolve({ kind: 'spawn-failed', code: error.code ?? undefined, message: error.message });
-        }
-      },
-    );
+    const failed = (error: { readonly code?: unknown; readonly errno?: unknown; readonly message: string }): void => {
+      resolve({
+        kind: 'spawn-failed',
+        code: typeof error.code === 'string' ? error.code : undefined,
+        ...(typeof error.errno === 'number' ? { errno: error.errno } : {}),
+        message: error.message,
+      });
+    };
+    // A program for another system makes spawn throw at once (ENOEXEC) instead of reporting later.
+    try {
+      startExecFile(command, timeoutMilliseconds, workingDirectory, resolve, failed);
+    } catch (error) {
+      failed(error instanceof Error ? error : new Error(String(error)));
+    }
   });
+}
+
+function startExecFile(
+  command: Command,
+  timeoutMilliseconds: number,
+  workingDirectory: string | undefined,
+  resolve: (result: ProcessResult) => void,
+  failed: (error: { readonly code?: unknown; readonly errno?: unknown; readonly message: string }) => void,
+): void {
+  execFile(
+    command.program,
+    [...command.args],
+    {
+      timeout: timeoutMilliseconds,
+      encoding: 'utf8',
+      windowsHide: true,
+      shell: false,
+      maxBuffer: 16 * 1024 * 1024,
+      ...(workingDirectory === undefined ? {} : { cwd: workingDirectory }),
+    },
+    (error, stdout, stderr) => {
+      if (error === null) {
+        resolve({ kind: 'exited', exitCode: 0, signal: null, stdout, stderr });
+      } else if (typeof error.code === 'number' || error.signal !== undefined) {
+        resolve({
+          kind: 'exited',
+          exitCode: typeof error.code === 'number' ? error.code : null,
+          signal: error.signal ?? null,
+          stdout,
+          stderr,
+        });
+      } else {
+        failed(error);
+      }
+    },
+  );
 }
 
 const KILL_AFTER_MILLISECONDS = 3000;

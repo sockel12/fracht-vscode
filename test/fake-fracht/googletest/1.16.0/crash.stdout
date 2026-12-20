@@ -1,0 +1,89 @@
+Running main() from gmock_main.cc
+[0;32m[==========] [mRunning 17 tests from 13 test suites.
+[0;32m[----------] [mGlobal test environment set-up.
+[0;32m[----------] [m2 tests from Greeting
+[0;32m[ RUN      ] [mGreeting.SaysHello
+[0;32m[       OK ] [mGreeting.SaysHello (0 ms)
+[0;32m[ RUN      ] [mGreeting.IsShort
+greeting is Hello
+/home/you/cxx14/tests/sample_test.cpp:19: Failure
+Expected equality of these values:
+  std::string("Hi")
+    Which is: "Hi"
+  greeting()
+    Which is: "Hello"
+
+[0;31m[  FAILED  ] [mGreeting.IsShort (0 ms)
+[0;33m[ DISABLED ] [mGreeting.DISABLED_Later
+[0;32m[----------] [m2 tests from Greeting (0 ms total)
+
+[0;32m[----------] [m2 tests from Arithmetic
+[0;32m[ RUN      ] [mArithmetic.Adds
+/home/you/cxx14/tests/sample_test.cpp:25: Failure
+Value of: sum == 5
+  Actual: false
+Expected: true
+
+/home/you/cxx14/tests/sample_test.cpp:26: Failure
+Expected equality of these values:
+  5
+  sum
+    Which is: 4
+two and two
+
+[0;31m[  FAILED  ] [mArithmetic.Adds (0 ms)
+[0;32m[ RUN      ] [mArithmetic.Multiplies
+[0;32m[       OK ] [mArithmetic.Multiplies (0 ms)
+[0;32m[----------] [m2 tests from Arithmetic (0 ms total)
+
+[0;32m[----------] [m1 test from Counter
+[0;32m[ RUN      ] [mCounter.StartsAtZero
+[0;32m[       OK ] [mCounter.StartsAtZero (0 ms)
+[0;32m[----------] [m1 test from Counter (0 ms total)
+
+[0;32m[----------] [m1 test from Sizes/0, where TypeParam = char
+[0;32m[ RUN      ] [mSizes/0.AtLeastOne
+[0;32m[       OK ] [mSizes/0.AtLeastOne (0 ms)
+[0;32m[----------] [m1 test from Sizes/0 (0 ms total)
+
+[0;32m[----------] [m1 test from Sizes/1, where TypeParam = int
+[0;32m[ RUN      ] [mSizes/1.AtLeastOne
+[0;32m[       OK ] [mSizes/1.AtLeastOne (0 ms)
+[0;32m[----------] [m1 test from Sizes/1 (0 ms total)
+
+[0;32m[----------] [m1 test from Sizes/2, where TypeParam = long
+[0;32m[ RUN      ] [mSizes/2.AtLeastOne
+[0;32m[       OK ] [mSizes/2.AtLeastOne (0 ms)
+[0;32m[----------] [m1 test from Sizes/2 (0 ms total)
+
+[0;32m[----------] [m1 test from Numbers/Shapes/0, where TypeParam = char
+[0;32m[ RUN      ] [mNumbers/Shapes/0.IsDefaultConstructible
+[0;32m[       OK ] [mNumbers/Shapes/0.IsDefaultConstructible (0 ms)
+[0;32m[----------] [m1 test from Numbers/Shapes/0 (0 ms total)
+
+[0;32m[----------] [m1 test from Numbers/Shapes/1, where TypeParam = int
+[0;32m[ RUN      ] [mNumbers/Shapes/1.IsDefaultConstructible
+[0;32m[       OK ] [mNumbers/Shapes/1.IsDefaultConstructible (0 ms)
+[0;32m[----------] [m1 test from Numbers/Shapes/1 (0 ms total)
+
+[0;32m[----------] [m1 test from Numbers/Shapes/2, where TypeParam = long
+[0;32m[ RUN      ] [mNumbers/Shapes/2.IsDefaultConstructible
+[0;32m[       OK ] [mNumbers/Shapes/2.IsDefaultConstructible (0 ms)
+[0;32m[----------] [m1 test from Numbers/Shapes/2 (0 ms total)
+
+[0;32m[----------] [m1 test from Later
+[0;32m[ RUN      ] [mLater.IsSkipped
+/home/you/cxx14/tests/sample_test.cpp:94: Skipped
+not yet
+
+[0;32m[  SKIPPED ] [mLater.IsSkipped (0 ms)
+[0;32m[----------] [m1 test from Later (0 ms total)
+
+[0;32m[----------] [m1 test from Slow
+[0;32m[ RUN      ] [mSlow.TakesItsTime
+[0;32m[       OK ] [mSlow.TakesItsTime (0 ms)
+[0;32m[----------] [m1 test from Slow (0 ms total)
+
+[0;32m[----------] [m1 test from Crash
+[0;32m[ RUN      ] [mCrash.Aborts
+about to crash

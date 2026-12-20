@@ -1,0 +1,32 @@
+Running main() from gmock_main.cc
+Greeting.
+  SaysHello
+  IsShort
+  DISABLED_Later
+Arithmetic.
+  Adds
+  Multiplies
+Counter.
+  StartsAtZero
+Sizes/0.  # TypeParam = char
+  AtLeastOne
+Sizes/1.  # TypeParam = int
+  AtLeastOne
+Sizes/2.  # TypeParam = long
+  AtLeastOne
+Numbers/Shapes/0.  # TypeParam = char
+  IsDefaultConstructible
+Numbers/Shapes/1.  # TypeParam = int
+  IsDefaultConstructible
+Numbers/Shapes/2.  # TypeParam = long
+  IsDefaultConstructible
+Later.
+  IsSkipped
+Slow.
+  TakesItsTime
+Crash.
+  Aborts
+Small/Parity.
+  IsEven/0  # GetParam() = 2
+  IsEven/1  # GetParam() = 3
+  IsEven/2  # GetParam() = 4

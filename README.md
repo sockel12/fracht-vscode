@@ -2,8 +2,9 @@
 
 Support for [fracht](https://github.com/sockel12/fracht), a package manager and
 build tool for C++ in the style of Cargo, in Visual Studio Code: build, test, run
-and debug fracht packages, see the compiler's and clang-tidy's problems in the
-Problems view, and edit `Fracht.toml` with fracht's own language server.
+and debug fracht packages, run their tests in the Testing view, see the
+compiler's and clang-tidy's problems in the Problems view, and edit
+`Fracht.toml` with fracht's own language server.
 
 It needs fracht 0.4.0 or newer
 ([Installation](https://sockel12.github.io/fracht/getting-started/installation.html))
@@ -168,6 +169,60 @@ target. The release profile builds without debug information unless the
 manifest says `debug = true` under `[profile.release]`; breakpoints and variables
 then work only partly.
 
+### Tests
+
+The Testing view shows the tests of every fracht package in the workspace: the
+package (when the workspace has several), its test programs, and for a program
+with googletest its suites and tests. Typed tests show their `TypeParam`,
+value-parameterized ones their `GetParam()`; a disabled test (`DISABLED_`) is
+marked as such and runs only when you run it by itself. Each googletest test has
+its file and line, so the gutter of the test file has a run button at each test.
+
+**When it builds.** The test programs come from `fracht metadata` at once, without
+a build. A test program that is built already is asked for its tests
+(`--gtest_list_tests`, which runs no test). One that is not built yet is built
+when you expand or run it, with `fracht test --no-run --message-format json` and
+the selected profile and target, as a task named _build tests_: its compiler
+errors and warnings go to the Problems view, and its terminal does not come to
+the front. **Refresh Tests** builds the tests of every package and lists them
+again. Nothing else builds.
+
+**Running.** A run builds first; a failed build marks the tests you chose as
+errored, says that the errors are in the Problems view, and runs nothing. Then
+the extension starts the test program itself, as `fracht test` starts it: in the
+package directory, with the environment of VS Code, with a googletest filter for
+the tests you chose. Each test reports when it ends, with its duration, so a long
+run shows its progress. A failure is shown at the line googletest names, with
+expected and actual as a diff for `EXPECT_EQ` and its kind; the program's output
+is in the Test Results.
+
+- A test program that crashes or is killed fails the test that was running, with
+  what it printed and how it ended (`it was ended by signal SIGABRT`); the tests
+  after it get no result.
+- **Stop** stops the build, or the test program together with what it started.
+- Packages and test programs run one after the other, as `fracht test` runs them.
+- A test program without googletest is one test: it passes when it exits with 0.
+- With a target selected, a test program that this machine cannot execute is
+  reported in fracht's words: it was built for that target and cannot run here.
+
+**Debugging.** The _Debug_ profile runs the chosen tests under the debugger that
+`fracht.debug.debugger` chooses (see [Debug](#debug)), with the googletest filter
+as the program's arguments. The program's output goes to the debugger's
+terminal; when the session ends, each googletest test gets its result from
+googletest's result file. A test program without googletest gets no result
+under the debugger. A program built for a target is not debugged.
+
+**Keeping it current.** When `Fracht.toml` changes, a file in a `tests/`
+directory is created or deleted, a package appears or goes, or you select another
+profile or target, the test programs are read again at once. The tests inside a
+test program change with a build: one from the Testing view, a **Build** or
+**Test** task, or **Refresh Tests**. A test you add to a source file appears
+after the next build.
+
+Only googletest programs are split into tests; programs with Catch2, doctest or
+their own `main` run as one test each. **fracht: Test** still runs all tests as a
+task in the terminal.
+
 ### Profile and target
 
 **fracht: Select Profile** (`dev` or `release`) and **fracht: Select Target** (a
@@ -228,7 +283,8 @@ A build compiles the workspace's code, may run CMake projects of its
 dependencies, and may download what its manifest names. In a workspace you have
 not trusted, the extension therefore runs no fracht command, offers no task, runs
 and debugs no program and does not refresh compile commands; the commands are hidden and the status bar
-entry is not shown. The language server and highlighting work as usual, and
+entry is not shown. The Testing view shows a single item, _fracht tests_, with
+the message that the tests appear once you trust the workspace; it cannot run. The language server and highlighting work as usual, and
 `fracht.path` is taken from your user settings only, so that a workspace cannot
 choose the program the extension starts.
 
