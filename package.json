@@ -1,0 +1,122 @@
+{
+  "name": "fracht",
+  "displayName": "fracht",
+  "description": "Language support for fracht, the package manager and build tool for C++: diagnostics, completion and hover in Fracht.toml and fracht's configuration files.",
+  "version": "0.1.0",
+  "publisher": "sockel12",
+  "license": "MIT OR Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sockel12/fracht-vscode.git"
+  },
+  "bugs": {
+    "url": "https://github.com/sockel12/fracht-vscode/issues"
+  },
+  "homepage": "https://github.com/sockel12/fracht-vscode#readme",
+  "categories": [
+    "Programming Languages",
+    "Linters"
+  ],
+  "keywords": [
+    "fracht",
+    "c++",
+    "package manager",
+    "toml"
+  ],
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "workspaceContains:**/Fracht.toml",
+    "onLanguage:fracht-toml"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "In a workspace you do not trust, the setting fracht.path is taken only from your user settings, never from the workspace, so that a workspace cannot choose the program the extension starts.",
+      "restrictedConfigurations": [
+        "fracht.path"
+      ]
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "fracht runs on files on the disk."
+    }
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "fracht-toml",
+        "aliases": [
+          "TOML (fracht)"
+        ],
+        "filenames": [
+          "Fracht.toml"
+        ],
+        "filenamePatterns": [
+          "**/.fracht/config.toml",
+          "**/.fracht/credentials.toml"
+        ],
+        "configuration": "./syntaxes/language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "fracht-toml",
+        "scopeName": "source.fracht-toml",
+        "path": "./syntaxes/fracht-toml.tmLanguage.json"
+      }
+    ],
+    "configuration": {
+      "title": "fracht",
+      "properties": {
+        "fracht.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "The fracht program to use, as an absolute path. Empty: `fracht` from `PATH`. A workspace you do not trust cannot set it."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "fracht.restartLanguageServer",
+        "title": "Restart Language Server",
+        "category": "fracht"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "watch": "node scripts/build.mjs --watch",
+    "typecheck": "tsc --noEmit -p .",
+    "lint": "eslint --max-warnings 0 .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test:unit": "tsc -p tsconfig.test.json && node --test \"out/test/unit/**/*.test.js\"",
+    "test:integration": "npm run build && tsc -p tsconfig.test.json && vscode-test",
+    "third-party": "node scripts/third-party.mjs",
+    "third-party:check": "node scripts/third-party.mjs --check",
+    "package": "vsce package --no-dependencies --skip-license --out fracht.vsix",
+    "ci": "npm run lint && npm run format:check && npm run typecheck && npm run third-party:check && npm run test:unit && npm run test:integration && npm run package",
+    "vscode:prepublish": "npm run build -- --production"
+  },
+  "dependencies": {
+    "vscode-languageclient": "12.0.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/mocha": "10.0.10",
+    "@types/node": "20.19.43",
+    "@types/vscode": "1.91.0",
+    "@vscode/test-cli": "0.0.15",
+    "@vscode/test-electron": "4.0.0",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "eslint": "10.17.0",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0"
+  }
+}
