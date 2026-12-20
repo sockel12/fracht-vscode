@@ -6,6 +6,7 @@ import type { FrachtApi, Snapshot } from '../../src/frachtExtension';
 export const WORKSPACE = process.env.FRACHT_TEST_WORKSPACE ?? '';
 export const SCRATCH = process.env.FRACHT_TEST_SCRATCH_DIR ?? '';
 export const CALLS = process.env.FAKE_FRACHT_CALLS ?? '';
+export const TEST_PROGRAM_CALLS = process.env.FAKE_GTEST_CALLS ?? '';
 export const WITH_REAL_FRACHT = process.env.FRACHT_TEST_REAL === '1';
 export const WITH_EVEN_BETTER_TOML = process.env.FRACHT_TEST_EVEN_BETTER_TOML === '1';
 
@@ -81,11 +82,11 @@ function isCall(value: unknown): value is Call {
   );
 }
 
-export function calls(): Call[] {
-  if (!existsSync(CALLS)) {
+export function calls(file = CALLS): Call[] {
+  if (!existsSync(file)) {
     return [];
   }
-  return readFileSync(CALLS, 'utf8')
+  return readFileSync(file, 'utf8')
     .split('\n')
     .filter((line) => line !== '')
     .map((line): unknown => JSON.parse(line))
