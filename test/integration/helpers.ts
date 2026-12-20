@@ -1,9 +1,11 @@
 import * as path from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
 import * as vscode from 'vscode';
 import type { FrachtApi, Snapshot } from '../../src/frachtExtension';
 
-export const WORKSPACE = path.resolve(__dirname, '../../../test/fixtures/workspace');
+export const WORKSPACE = process.env.FRACHT_TEST_WORKSPACE ?? '';
 export const SCRATCH = process.env.FRACHT_TEST_SCRATCH_DIR ?? '';
+export const CALLS = process.env.FAKE_FRACHT_CALLS ?? '';
 export const WITH_REAL_FRACHT = process.env.FRACHT_TEST_REAL === '1';
 export const WITH_EVEN_BETTER_TOML = process.env.FRACHT_TEST_EVEN_BETTER_TOML === '1';
 
@@ -17,12 +19,12 @@ export async function frachtApi(): Promise<FrachtApi> {
 
 export async function waitFor<T>(
   description: string,
-  probe: () => T | undefined | false,
+  probe: () => T | undefined | false | Promise<T | undefined | false>,
   timeoutMilliseconds = 20_000,
 ): Promise<T> {
   const deadline = Date.now() + timeoutMilliseconds;
   for (;;) {
-    const value = probe();
+    const value = await probe();
     if (value !== undefined && value !== false) {
       return value;
     }
@@ -61,4 +63,47 @@ export async function openFixture(relativePath: string): Promise<vscode.TextDocu
 
 export function diagnosticsOf(document: vscode.TextDocument): readonly vscode.Diagnostic[] {
   return vscode.languages.getDiagnostics(document.uri);
+}
+
+export interface Call {
+  readonly args: readonly string[];
+  readonly cwd: string;
+}
+
+function isCall(value: unknown): value is Call {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'args' in value &&
+    Array.isArray(value.args) &&
+    'cwd' in value &&
+    typeof value.cwd === 'string'
+  );
+}
+
+export function calls(): Call[] {
+  if (!existsSync(CALLS)) {
+    return [];
+  }
+  return readFileSync(CALLS, 'utf8')
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line): unknown => JSON.parse(line))
+    .filter(isCall);
+}
+
+export async function waitForCall(description: string, predicate: (call: Call) => boolean, after = 0): Promise<Call> {
+  return waitFor(description, () => calls().slice(after).find(predicate));
+}
+
+export function sleep(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+export function root(): string {
+  const folder = vscode.workspace.workspaceFolders?.[0];
+  if (folder === undefined) {
+    throw new Error('the tests need a workspace folder');
+  }
+  return folder.uri.fsPath;
 }

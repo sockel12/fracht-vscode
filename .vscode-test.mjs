@@ -1,5 +1,6 @@
 import { defineConfig } from '@vscode/test-cli';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -10,7 +11,7 @@ const { writeFakeFracht, writeLauncherFor } = require('./out/test/fake-fracht/la
 // Files of the tests go under FRACHT_TEST_SCRATCH if set. The VS Code profiles of the runs are
 // fresh ones in .vscode-test/profiles, apart from the developer's own: VS Code puts a socket into
 // the user data directory, and its path must stay below 104 characters.
-const scratch = mkdtempSync(join(process.env.FRACHT_TEST_SCRATCH ?? tmpdir(), 'fracht-vscode-test-'));
+const scratch = realpathSync(mkdtempSync(join(process.env.FRACHT_TEST_SCRATCH ?? tmpdir(), 'fracht-vscode-test-')));
 const profiles = join(import.meta.dirname, '.vscode-test', 'profiles');
 rmSync(profiles, { recursive: true, force: true });
 const version = process.env.FRACHT_VSCODE_VERSION ?? 'stable';
@@ -41,15 +42,26 @@ function profile(name, extensionsDirectory) {
   return args;
 }
 
-const common = {
-  version,
-  workspaceFolder: 'test/fixtures/workspace',
-  env: {
+// Each run works on its own copy of the fixture, since commands write into it.
+function workspace(name) {
+  const copy = join(scratch, `${name}-workspace`);
+  cpSync(join(import.meta.dirname, 'test', 'fixtures', 'workspace'), copy, { recursive: true });
+  return copy;
+}
+
+function environment(name) {
+  return {
     PATH: `${pathDirectory}${delimiter}${process.env.PATH ?? ''}`,
     FRACHT_HOME: join(scratch, 'fracht-home'),
-    FRACHT_TEST_SCRATCH_DIR: scratch,
+    FRACHT_TEST_SCRATCH_DIR: join(scratch, name),
+    FRACHT_TEST_WORKSPACE: join(scratch, `${name}-workspace`),
     FRACHT_TEST_REAL: process.env.FRACHT_TEST_FRACHT ? '1' : '',
-  },
+    FAKE_FRACHT_CALLS: join(scratch, `${name}-calls.jsonl`),
+  };
+}
+
+const common = {
+  version,
   mocha: { ui: 'tdd', timeout: 60_000, color: true },
 };
 
@@ -58,6 +70,8 @@ const configurations = [
     ...common,
     label: 'clean',
     files: 'out/test/integration/**/*.test.js',
+    workspaceFolder: workspace('clean'),
+    env: environment('clean'),
     launchArgs: profile('clean', join(profiles, 'clean-extensions')),
   },
 ];
@@ -70,8 +84,24 @@ if (version === 'stable') {
     label: 'even-better-toml',
     files: ['out/test/integration/**/*.test.js'],
     installExtensions: ['tamasfe.even-better-toml'],
+    workspaceFolder: workspace('even-better-toml'),
     launchArgs: profile('even-better-toml', undefined),
-    env: { ...common.env, FRACHT_TEST_EVEN_BETTER_TOML: '1' },
+    env: { ...environment('even-better-toml'), FRACHT_TEST_EVEN_BETTER_TOML: '1' },
+  });
+}
+
+// With a real fracht, also a run in a package that it creates itself.
+if (process.env.FRACHT_TEST_FRACHT) {
+  const packages = join(scratch, 'real');
+  mkdirSync(packages, { recursive: true });
+  execFileSync(process.env.FRACHT_TEST_FRACHT, ['new', 'hello', '--vcs', 'none'], { cwd: packages, stdio: 'inherit' });
+  configurations.push({
+    ...common,
+    label: 'real-fracht',
+    files: 'out/test/real/**/*.test.js',
+    workspaceFolder: join(packages, 'hello'),
+    env: environment('real'),
+    launchArgs: profile('real', join(profiles, 'real-extensions')),
   });
 }
 

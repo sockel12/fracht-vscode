@@ -2,7 +2,14 @@
 //   FAKE_FRACHT_VERSION  what `--version` reports (default 0.4.0)
 //   FAKE_FRACHT_LSP      `serve` (default): a minimal language server; `crash`: a server that
 //                        exits soon after it is initialized
-// The language server reports every key in [package] that fracht does not know.
+//   FAKE_FRACHT_CALLS    a file that gets one JSON line { args, cwd } per command other than
+//                        `--version` and `lsp`
+// The language server reports every key in [package] that fracht does not know, and lists
+// tables and keys as document symbols. `build` and `test` print compiler messages about
+// src/main.cpp and fail; `compdb` writes build/compile_commands.json, or fails while the
+// manifest has the line `fail-compdb = true`; `new` creates a package directory.
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import * as path from 'node:path';
 
 const version = process.env.FAKE_FRACHT_VERSION ?? '0.4.0';
 const lspMode = process.env.FAKE_FRACHT_LSP ?? 'serve';
@@ -51,10 +58,39 @@ function field(value: unknown, key: string): unknown {
     : undefined;
 }
 
+const documents = new Map<string, string>();
+
+interface DocumentSymbol {
+  name: string;
+  kind: number;
+  range: Diagnostic['range'];
+  selectionRange: Diagnostic['range'];
+  children: DocumentSymbol[];
+}
+
+export function symbols(text: string): DocumentSymbol[] {
+  const tables: DocumentSymbol[] = [];
+  text.split(/\r?\n/).forEach((line, index) => {
+    const range = { start: { line: index, character: 0 }, end: { line: index, character: line.length } };
+    const header = /^\s*\[([^\]]*)\]/.exec(line);
+    if (header !== null) {
+      tables.push({ name: (header[1] ?? '').trim(), kind: 19, range, selectionRange: range, children: [] });
+      return;
+    }
+    const key = /^\s*([A-Za-z0-9_-]+)\s*=/.exec(line)?.[1];
+    const table = tables.at(-1);
+    if (key !== undefined && table !== undefined) {
+      table.children.push({ name: key, kind: 7, range, selectionRange: range, children: [] });
+    }
+  });
+  return tables;
+}
+
 function publish(document: unknown): void {
   const uri = field(document, 'uri');
   const text = field(document, 'text');
   if (typeof uri === 'string' && typeof text === 'string') {
+    documents.set(uri, text);
     send({
       method: 'textDocument/publishDiagnostics',
       params: { uri, diagnostics: diagnose(text) },
@@ -71,7 +107,10 @@ function handle(message: unknown): void {
     case 'initialize':
       send({
         id: requestId,
-        result: { capabilities: { textDocumentSync: 1 }, serverInfo: { name: 'fake fracht', version } },
+        result: {
+          capabilities: { textDocumentSync: 1, documentSymbolProvider: true },
+          serverInfo: { name: 'fake fracht', version },
+        },
       });
       break;
     case 'initialized':
@@ -91,6 +130,11 @@ function handle(message: unknown): void {
       const last: unknown = Array.isArray(changes) ? changes.at(-1) : undefined;
       const uri = field(field(params, 'textDocument'), 'uri');
       publish({ uri, text: field(last, 'text') });
+      break;
+    }
+    case 'textDocument/documentSymbol': {
+      const uri = field(field(params, 'textDocument'), 'uri');
+      send({ id: requestId, result: symbols(typeof uri === 'string' ? (documents.get(uri) ?? '') : '') });
       break;
     }
     case 'shutdown':
@@ -129,6 +173,61 @@ function serve(): void {
   process.stdin.on('end', () => process.exit(0));
 }
 
+function compilerMessages(cwd: string): string {
+  const main = path.join(cwd, 'src', 'main.cpp');
+  return [
+    `${main}:3:10: error: use of undeclared identifier 'y'`,
+    '    3 |   return y;',
+    '      |          ^',
+    `src/main.cpp:1:11: warning: unused parameter 'x' [-Wunused-parameter]`,
+    `${main}:5:6: note: candidate function`,
+    '',
+  ].join('\n');
+}
+
+function compdb(cwd: string): number {
+  const manifest = path.join(cwd, 'Fracht.toml');
+  if (readFileSync(manifest, 'utf8').includes('fail-compdb = true')) {
+    process.stderr.write(`error: ${manifest}: TOML parse error at line 1, column 1\n`);
+    return 1;
+  }
+  mkdirSync(path.join(cwd, 'build'), { recursive: true });
+  writeFileSync(path.join(cwd, 'build', 'compile_commands.json'), '[]\n');
+  process.stdout.write('Wrote build/compile_commands.json\n');
+  return 0;
+}
+
+function run(args: readonly string[]): number {
+  const cwd = process.cwd();
+  const calls = process.env.FAKE_FRACHT_CALLS;
+  if (calls !== undefined && calls !== '') {
+    appendFileSync(calls, `${JSON.stringify({ args, cwd })}\n`);
+  }
+  switch (args[0]) {
+    case 'build':
+    case 'test':
+      process.stdout.write(`   Compiling ${path.basename(cwd)}\n`);
+      process.stderr.write(compilerMessages(cwd));
+      process.stderr.write('error: 1 step failed\n');
+      return 1;
+    case 'compdb':
+      return compdb(cwd);
+    case 'new': {
+      const directory = path.join(cwd, args[1] ?? 'package');
+      if (existsSync(directory)) {
+        process.stderr.write(`error: ${directory} exists\n`);
+        return 1;
+      }
+      mkdirSync(path.join(directory, 'src'), { recursive: true });
+      writeFileSync(path.join(directory, 'Fracht.toml'), `[package]\nname = "${path.basename(directory)}"\n`);
+      return 0;
+    }
+    default:
+      process.stdout.write(`fake fracht ${args.join(' ')}: done\n`);
+      return 0;
+  }
+}
+
 function main(args: readonly string[]): void {
   const [command] = args;
   if (command === '--version' || command === '-V') {
@@ -136,8 +235,7 @@ function main(args: readonly string[]): void {
   } else if (command === 'lsp') {
     serve();
   } else {
-    process.stderr.write(`error: the fake fracht does not know \`${args.join(' ')}\`\n`);
-    process.exitCode = 2;
+    process.exitCode = run(args);
   }
 }
 

@@ -10,3 +10,6 @@ zip = { path = "libs/zip", features = ["fast"] }
 answer = 42
 ratio = 1.5e3
 debug = true
+
+[dev-dependencies]
+googletest = "1.18"
