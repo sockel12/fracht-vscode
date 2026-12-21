@@ -60,12 +60,14 @@ export async function listTests(
   workingDirectory: string,
   scratch: string,
   target: string | undefined,
+  environment: Readonly<Record<string, string>> | undefined,
 ): Promise<ListOutcome> {
   const output = scratchFile(scratch, 'list');
   const result = await runCommand(
     { program: file, args: ['--gtest_list_tests', `--gtest_output=json:${output}`] },
     LIST_TIMEOUT_MILLISECONDS,
     workingDirectory,
+    environment,
   );
   const written = readAndRemove(output);
   if (result.kind === 'spawn-failed') {

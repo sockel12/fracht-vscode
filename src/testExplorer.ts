@@ -408,7 +408,13 @@ export class TestExplorer implements vscode.Disposable {
       return;
     }
     this.log.info(`Listing the tests of ${test.path}`);
-    const outcome = await listTests(test.path, directory, this.scratch, target);
+    const outcome = await listTests(
+      test.path,
+      directory,
+      this.scratch,
+      target,
+      this.states.get(directory)?.metadata?.runEnvironment,
+    );
     if (!outcome.ok) {
       this.log.warn(outcome.message);
     }
@@ -862,24 +868,30 @@ export class TestExplorer implements vscode.Disposable {
       const stream = new GoogletestStream();
       let current: vscode.TestItem | undefined;
       let failures = 0;
-      const program = startTestProgram(command.program, command.args, run.directory, {}, (line, from) => {
-        recorder.print(line, current);
-        const event = from === 'stdout' ? stream.line(line) : undefined;
-        if (event?.kind === 'started') {
-          current = cases.get(event.name);
-          if (current !== undefined) {
-            recorder.started(current);
+      const program = startTestProgram(
+        command.program,
+        command.args,
+        run.directory,
+        run.runEnvironment ?? {},
+        (line, from) => {
+          recorder.print(line, current);
+          const event = from === 'stdout' ? stream.line(line) : undefined;
+          if (event?.kind === 'started') {
+            current = cases.get(event.name);
+            if (current !== undefined) {
+              recorder.started(current);
+            }
+          } else if (event?.kind === 'finished') {
+            const item = cases.get(event.name);
+            current = undefined;
+            reported.add(event.name);
+            failures += event.outcome === 'failed' ? 1 : 0;
+            if (item !== undefined) {
+              this.report(item, event, run.directory, recorder);
+            }
           }
-        } else if (event?.kind === 'finished') {
-          const item = cases.get(event.name);
-          current = undefined;
-          reported.add(event.name);
-          failures += event.outcome === 'failed' ? 1 : 0;
-          if (item !== undefined) {
-            this.report(item, event, run.directory, recorder);
-          }
-        }
-      });
+        },
+      );
       const stop = token.onCancellationRequested(() => {
         program.stop();
       });
@@ -936,7 +948,7 @@ export class TestExplorer implements vscode.Disposable {
     recorder.started(item);
     this.log.info(`Running ${run.test.path} in ${run.directory}`);
     const started = Date.now();
-    const program = startTestProgram(run.test.path, [], run.directory, {}, (line) => {
+    const program = startTestProgram(run.test.path, [], run.directory, run.runEnvironment ?? {}, (line) => {
       recorder.print(line, item);
     });
     const stop = token.onCancellationRequested(() => {
