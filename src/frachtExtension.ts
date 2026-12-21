@@ -34,6 +34,12 @@ export interface Snapshot {
   readonly messages: readonly string[];
   readonly checks: number;
   readonly packages: readonly string[];
+  readonly targets: readonly string[];
+  readonly workspaces: readonly {
+    readonly directory: string;
+    readonly virtual: boolean;
+    readonly members: readonly string[];
+  }[];
   readonly currentPackage: string | undefined;
   readonly selectionStatus: string | undefined;
   readonly compileCommandsRuns: number;
@@ -94,8 +100,8 @@ export class FrachtExtension implements vscode.Disposable {
     this.updateStatusItem();
 
     const program = (): string | undefined => (this.status?.kind === 'ready' ? this.status.program : undefined);
-    this.packages = new PackageIndex(this.log);
-    const selections = new SelectionStore(workspaceState);
+    this.packages = new PackageIndex(this.log, program);
+    const selections = new SelectionStore(workspaceState, (directory) => this.packages.selectionDirectory(directory));
     this.compileCommands = new CompileCommands(this.log, program, this.packages, selections, workspaceState);
     this.selectionStatus = new SelectionStatus(this.packages, selections, this.compileCommands);
     const problems = new BuildProblems(this.packages);
@@ -167,6 +173,12 @@ export class FrachtExtension implements vscode.Disposable {
       messages: [...this.notifier.shownMessages],
       checks: this.checks,
       packages: this.packages.packages,
+      targets: this.packages.targets,
+      workspaces: this.packages.workspaces.map((workspace) => ({
+        directory: workspace.directory,
+        virtual: workspace.virtual,
+        members: workspace.members.map((member) => member.name),
+      })),
       currentPackage: this.packages.current,
       selectionStatus: this.selectionStatus.text,
       compileCommandsRuns: this.compileCommands.state.runs,
@@ -217,7 +229,7 @@ export class FrachtExtension implements vscode.Disposable {
   // the extension may be active for one file or a debug session, and the language status shows
   // the state. They are told once a package appears.
   private report(kind: 'status' | 'server', message: UserMessage): void {
-    if (this.packages.packages.length > 0) {
+    if (this.packages.targets.length > 0) {
       this.notifier.showOnce(message);
     } else {
       this.log.info(`Not shown, as this workspace has no fracht package: ${message.text}`);
@@ -226,7 +238,7 @@ export class FrachtExtension implements vscode.Disposable {
   }
 
   private releaseHeld(): void {
-    if (this.packages.packages.length === 0) {
+    if (this.packages.targets.length === 0) {
       return;
     }
     const messages = [...this.held.values()];
@@ -252,6 +264,8 @@ export class FrachtExtension implements vscode.Disposable {
       this.report('status', message);
     }
     this.updateStatusItem();
+    // Which directories are members comes from fracht, which is known only now.
+    await this.packages.scan();
     this.compileCommands.refreshMissing();
     this.tests.frachtChanged();
     if (status.kind === 'ready') {

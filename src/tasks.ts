@@ -37,8 +37,8 @@ export class FrachtTasks implements vscode.TaskProvider {
     if (program === undefined || !vscode.workspace.isTrusted) {
       return [];
     }
-    const several = this.packages.packages.length > 1;
-    return this.packages.packages.flatMap((directory) =>
+    const several = this.packages.targets.length > 1;
+    return this.packages.targets.flatMap((directory) =>
       TASK_COMMANDS.map((command) =>
         this.create(program, { command, workingDirectory: directory, packageDirectory: directory }, several),
       ),

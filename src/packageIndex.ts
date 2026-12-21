@@ -1,22 +1,50 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { isInside, MANIFEST, packageOf, workspacePackages } from './core/packages';
+import { readMetadataDocument } from './core/programs';
+import {
+  compileCommandsFile,
+  declaresWorkspace,
+  describeWorkspaces,
+  packageLists,
+  selectionDirectory,
+  topAbove,
+  workspaceOf,
+  type Workspace,
+} from './core/workspaces';
+import { runCommand } from './process';
+
+const METADATA_TIMEOUT_MILLISECONDS = 60_000;
+
+function readManifest(directory: string): string | undefined {
+  try {
+    return readFileSync(path.join(directory, MANIFEST), 'utf8');
+  } catch {
+    return undefined;
+  }
+}
 
 export class PackageIndex implements vscode.Disposable {
   private directories: string[] = [];
+  private targetDirectories: string[] = [];
+  private known: Workspace[] = [];
   private lastUsed: string | undefined;
   private readonly changed = new vscode.EventEmitter<void>();
   private readonly manifestChanged = new vscode.EventEmitter<vscode.Uri>();
   private readonly disposables: { dispose(): unknown }[] = [];
   private scanning: Promise<void> = Promise.resolve();
+  private signature = '';
 
   readonly onDidChange = this.changed.event;
   // VS Code delivers the events of one glob to one watcher of an extension only, so this is the
   // watcher of Fracht.toml for all parts of the extension.
   readonly onDidChangeManifest = this.manifestChanged.event;
 
-  constructor(private readonly log: vscode.LogOutputChannel) {
+  constructor(
+    private readonly log: vscode.LogOutputChannel,
+    private readonly program: () => string | undefined,
+  ) {
     const watcher = vscode.workspace.createFileSystemWatcher(`**/${MANIFEST}`);
     // A folder that is moved in or deleted as a whole may be reported alone, without the
     // manifest in it.
@@ -37,8 +65,12 @@ export class PackageIndex implements vscode.Disposable {
         }
       }),
       watcher.onDidChange((uri) => {
+        if (this.mayChangeMembers(uri.fsPath)) {
+          void this.scan();
+        }
         this.manifestChanged.fire(uri);
       }),
+      vscode.workspace.onDidGrantWorkspaceTrust(() => void this.scan()),
       // On macOS, a write to an existing file can arrive as a creation.
       watcher.onDidCreate((uri) => {
         void this.scan();
@@ -57,8 +89,41 @@ export class PackageIndex implements vscode.Disposable {
     return this.scanning;
   }
 
+  // The directories with a package: what has programs and tests.
   get packages(): readonly string[] {
     return this.directories;
+  }
+
+  // The directories a command can act on: the packages, and the top of each workspace that is no package.
+  get targets(): readonly string[] {
+    return this.targetDirectories;
+  }
+
+  get workspaces(): readonly Workspace[] {
+    return this.known;
+  }
+
+  // The directory whose profile and target a directory uses: the top of its workspace.
+  selectionDirectory(directory: string): string {
+    return selectionDirectory(directory, this.known);
+  }
+
+  // The directory that `fracht compdb` runs in for this one: one for the whole workspace.
+  compileCommandsUnit(directory: string): string {
+    return this.selectionDirectory(directory);
+  }
+
+  compileCommandsFile(directory: string): string {
+    return compileCommandsFile(directory, this.known);
+  }
+
+  isWorkspaceTop(directory: string): boolean {
+    return this.known.some((workspace) => workspace.directory === directory);
+  }
+
+  private mayChangeMembers(manifest: string): boolean {
+    const directory = path.dirname(manifest);
+    return this.isWorkspaceTop(directory) || declaresWorkspace(readManifest(directory) ?? '');
   }
 
   scan(): Promise<void> {
@@ -67,50 +132,96 @@ export class PackageIndex implements vscode.Disposable {
       const roots = (vscode.workspace.workspaceFolders ?? [])
         .filter((folder) => folder.uri.scheme === 'file')
         .map((folder) => folder.uri.fsPath);
-      const found = workspacePackages(
+      const candidates = workspacePackages(
         manifests.filter((uri) => uri.scheme === 'file').map((uri) => uri.fsPath),
         roots,
       );
-      if (found.join('\n') !== this.directories.join('\n')) {
-        this.directories = found;
-        this.log.info(`Packages: ${found.length === 0 ? 'none' : found.join(', ')}`);
-        await vscode.commands.executeCommand('setContext', 'fracht.hasPackage', found.length > 0);
+      const workspaces = await this.readWorkspaces(candidates);
+      const lists = packageLists(candidates, workspaces, roots);
+      const signature = JSON.stringify([lists, workspaces]);
+      if (signature !== this.signature) {
+        this.signature = signature;
+        this.directories = [...lists.packages];
+        this.targetDirectories = [...lists.targets];
+        this.known = workspaces;
+        this.log.info(
+          `Packages: ${lists.targets.length === 0 ? 'none' : lists.targets.join(', ')}${workspaces.length === 0 ? '' : `; workspaces: ${describeWorkspaces(workspaces)}`}`,
+        );
+        await vscode.commands.executeCommand('setContext', 'fracht.hasPackage', lists.targets.length > 0);
         this.changed.fire();
       }
     });
     return this.scanning;
   }
 
+  // The members come from fracht, which knows the globs and the excludes; without a fracht that
+  // knows workspaces, none is found and every manifest is a package, as before fracht 0.6.0.
+  private async readWorkspaces(candidates: readonly string[]): Promise<Workspace[]> {
+    const program = this.program();
+    if (program === undefined || !vscode.workspace.isTrusted) {
+      return [];
+    }
+    const tops = new Set<string>();
+    for (const directory of candidates) {
+      const own = readManifest(directory);
+      const top = own !== undefined && declaresWorkspace(own) ? directory : topAbove(directory, readManifest);
+      if (top !== undefined) {
+        tops.add(top);
+      }
+    }
+    const found = await Promise.all(
+      [...tops].map(async (top) => {
+        const outcome = readMetadataDocument(
+          top,
+          await runCommand({ program, args: ['metadata'] }, METADATA_TIMEOUT_MILLISECONDS, top),
+        );
+        if (!outcome.ok) {
+          this.log.warn(`${outcome.message}\nThe members of the workspace in ${top} are not known.`);
+          return undefined;
+        }
+        return workspaceOf(outcome.document);
+      }),
+    );
+    return found.filter((workspace): workspace is Workspace => workspace !== undefined);
+  }
+
   // The package that a command started now acts on, if that is clear without asking.
   get current(): string | undefined {
-    if (this.directories.length === 1) {
-      return this.directories[0];
+    return this.currentIn(this.targetDirectories);
+  }
+
+  private currentIn(directories: readonly string[]): string | undefined {
+    if (directories.length === 1) {
+      return directories[0];
     }
     const editor = vscode.window.activeTextEditor;
     const fromEditor =
-      editor?.document.uri.scheme === 'file' ? packageOf(editor.document.uri.fsPath, this.directories) : undefined;
+      editor?.document.uri.scheme === 'file' ? packageOf(editor.document.uri.fsPath, directories) : undefined;
     if (fromEditor !== undefined) {
       return fromEditor;
     }
-    return this.lastUsed !== undefined && this.directories.includes(this.lastUsed) ? this.lastUsed : undefined;
+    return this.lastUsed !== undefined && directories.includes(this.lastUsed) ? this.lastUsed : undefined;
   }
 
-  async choose(): Promise<string | undefined> {
-    const current = this.current;
+  // `package`: only a directory with a package, for what needs programs or acts on one package;
+  // `target`: also the top of a workspace without a package, where a command acts on every member.
+  async choose(kind: 'package' | 'target' = 'target'): Promise<string | undefined> {
+    const directories = kind === 'package' ? this.directories : this.targetDirectories;
+    const current = this.currentIn(directories);
     if (current !== undefined) {
       this.lastUsed = current;
       return current;
     }
-    if (this.directories.length === 0) {
+    if (directories.length === 0) {
       void vscode.window.showErrorMessage(
         'There is no fracht package in this workspace: no Fracht.toml was found. Open a folder with one, or create one with "fracht: New Package".',
       );
       return undefined;
     }
     const picked = await vscode.window.showQuickPick(
-      this.directories.map((directory) => ({
+      directories.map((directory) => ({
         label: path.basename(directory),
-        description: vscode.workspace.asRelativePath(directory),
+        description: `${vscode.workspace.asRelativePath(directory)}${this.isWorkspaceTop(directory) ? ' (workspace)' : ''}`,
         directory,
       })),
       { title: 'fracht: Which package?', placeHolder: 'The package to run the command for' },

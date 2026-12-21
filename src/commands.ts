@@ -2,6 +2,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import {
   addArgs,
+  actsOnOneMember,
   checkPackageName,
   newArgs,
   TASK_COMMANDS,
@@ -95,7 +96,7 @@ export class FrachtCommands implements vscode.Disposable {
     if (program === undefined) {
       return undefined;
     }
-    const directory = await this.packages.choose();
+    const directory = await this.packages.choose(actsOnOneMember(command) ? 'package' : 'target');
     if (directory === undefined) {
       return undefined;
     }
@@ -103,7 +104,7 @@ export class FrachtCommands implements vscode.Disposable {
   }
 
   private run(program: string, request: TaskRequest): Promise<number | undefined> {
-    return executeAndWait(this.tasks.create(program, request, this.packages.packages.length > 1));
+    return executeAndWait(this.tasks.create(program, request, this.packages.targets.length > 1));
   }
 
   private async addDependency(name: unknown, requirement: unknown, dev: unknown): Promise<number | undefined> {
@@ -154,7 +155,7 @@ export class FrachtCommands implements vscode.Disposable {
     if (this.ready() === undefined) {
       return undefined;
     }
-    const directory = await this.packages.choose();
+    const directory = await this.packages.choose('package');
     if (directory === undefined) {
       return undefined;
     }
@@ -283,7 +284,10 @@ export class FrachtCommands implements vscode.Disposable {
           { label: 'dev', description: 'unoptimized, with debug information', profile: 'dev' as const },
           { label: 'release', description: 'optimized (--release)', profile: 'release' as const },
         ].map((item) => ({ ...item, picked: item.profile === current.profile })),
-        { title: `fracht: Profile of ${path.basename(directory)}`, placeHolder: `Now: ${current.profile}` },
+        {
+          title: `fracht: Profile of ${path.basename(this.packages.selectionDirectory(directory))}`,
+          placeHolder: `Now: ${current.profile}`,
+        },
       );
       chosen = picked?.profile;
     }
