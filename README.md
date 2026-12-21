@@ -218,7 +218,11 @@ under `env` in your own `launch.json` configuration wins over fracht's value of
 the same name; the others of both are set. This needs fracht 0.6.0 or newer; with
 an older fracht, with no variables, or when fracht could not read the dependencies
 (it then reports the package's own `[run.env]` only), the debugger starts as it
-would without this. Tests debugged from the Testing view do not get them yet.
+would without this. A test debugged from the Testing view gets the same variables.
+
+VS Code replaces `${workspaceFolder}`, `${env:NAME}` and similar variables in every value of a
+debug configuration, after fracht's variables are added, so a value that contains such text
+is not passed literally.
 
 A program built for another target is not debugged: it runs on a machine of that
 target. The release profile builds without debug information unless the
