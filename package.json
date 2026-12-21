@@ -540,5 +540,15 @@
     "prettier": "3.10.3",
     "typescript": "6.0.3",
     "typescript-eslint": "8.76.0"
+  },
+  "overrides": {
+    "@vscode/test-cli": {
+      "glob": "14.0.6",
+      "minimatch": "11.0.20",
+      "serialize-javascript": "7.1.5"
+    },
+    "@vscode/vsce": {
+      "minimatch": "11.0.20"
+    }
   }
 }
