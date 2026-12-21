@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1 - 2026-12-21
 
 - The extension now stays quiet in a workspace folder that is not a fracht
   project, one with no `Fracht.toml` at its top or one level below it: no
