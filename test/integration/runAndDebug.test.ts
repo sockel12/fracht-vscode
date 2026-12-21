@@ -1,15 +1,14 @@
 import * as assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { isExecutableFile } from '../../src/process';
 import {
   calls,
   frachtApi,
   openFixture,
   root,
-  SCRATCH,
   variablesOf,
+  withGdb,
   waitFor,
   waitForCall,
   waitForSnapshot,
@@ -35,25 +34,6 @@ function sessions(): Record<string, unknown>[] {
 async function nextSession(before: number): Promise<Record<string, unknown>> {
   const session = await waitFor('a debug session of the stand-in', () => sessions()[before]);
   return Object.fromEntries(Object.entries(session).filter(([key]) => !key.startsWith('__')));
-}
-
-// The extension looks for gdb in the PATH of the extension host, which it shares with the tests.
-async function withGdb<T>(present: boolean, body: () => Thenable<T>): Promise<T> {
-  const saved = process.env.PATH ?? '';
-  const directories = saved.split(path.delimiter).filter((d) => !isExecutableFile(path.join(d, 'gdb')));
-  if (present) {
-    const fake = path.join(SCRATCH, 'gdb');
-    mkdirSync(fake, { recursive: true });
-    writeFileSync(path.join(fake, 'gdb'), '#!/bin/sh\nexit 1\n');
-    chmodSync(path.join(fake, 'gdb'), 0o755);
-    directories.unshift(fake);
-  }
-  process.env.PATH = directories.join(path.delimiter);
-  try {
-    return await body();
-  } finally {
-    process.env.PATH = saved;
-  }
 }
 
 async function setDebugger(value: string | undefined): Promise<void> {

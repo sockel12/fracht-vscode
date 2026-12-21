@@ -12,6 +12,7 @@ import {
   sleep,
   TEST_PROGRAM_CALLS,
   variablesOf,
+  withGdb,
   waitFor,
   waitForSnapshot,
   WITH_REAL_FRACHT,
@@ -321,7 +322,7 @@ suite('test explorer', () => {
       try {
         options({ 'run-environment': { QT_PLUGIN_PATH: '/qt/plugins', OUR_MODULE_PATH: '/our' } });
         const before = sessions().length;
-        await tests.run([testId(caseNode('Greeting', 'SaysHello'))], 'debug').done;
+        await withGdb(true, () => tests.run([testId(caseNode('Greeting', 'SaysHello'))], 'debug').done);
         const session = await waitFor('the stand-in debugger', () => sessions()[before]);
         assert.deepEqual(variablesOf(session), { OUR_MODULE_PATH: '/our', QT_PLUGIN_PATH: '/qt/plugins' });
       } finally {
