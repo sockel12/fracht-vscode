@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Debugging a program with **fracht: Debug** or a `fracht` configuration now sets
+  the variables of the run environment that `fracht metadata` reports under
+  `run-environment` (`[run.env]` of the package and its dependencies, and the
+  run environment of a `[conan]` installation), as `fracht run` does. A variable
+  in the `env` of your own configuration wins. It needs fracht 0.6.0 or newer and
+  does nothing with older versions.
+
 ## 0.1.1 - 2026-12-21
 
 - The extension now stays quiet in a workspace folder that is not a fracht

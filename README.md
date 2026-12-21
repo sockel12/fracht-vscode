@@ -207,6 +207,19 @@ All but `type`, `request` and `name` may be left out: `program` (with
 fracht among the debuggers, and then asks for the program; the Run and Debug view
 also lists a configuration per program and test program of each package.
 
+**Environment.** `fracht run` and `fracht test` give a program the variables that
+a `[run.env]` table of the package or of its dependencies declares, and those of a
+`[conan]` installation, such as `QT_PLUGIN_PATH`. A debugger does not start the
+program through `fracht run`, so the extension reads these variables from the key
+`run-environment` of `fracht metadata` (after the build, so that a Conan install
+that the build ran is included) and passes them to the debugger: as `env` for
+CodeLLDB and LLDB DAP, as `environment` for C/C++. A variable that you write
+under `env` in your own `launch.json` configuration wins over fracht's value of
+the same name; the others of both are set. This needs fracht 0.6.0 or newer; with
+an older fracht, with no variables, or when fracht could not read the dependencies
+(it then reports the package's own `[run.env]` only), the debugger starts as it
+would without this. Tests debugged from the Testing view do not get them yet.
+
 A program built for another target is not debugged: it runs on a machine of that
 target. The release profile builds without debug information unless the
 manifest says `debug = true` under `[profile.release]`; breakpoints and variables
