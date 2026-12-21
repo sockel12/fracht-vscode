@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { isInside, MANIFEST, packageDirectories, packageOf } from './core/packages';
+import { isInside, MANIFEST, packageOf, workspacePackages } from './core/packages';
 
 export class PackageIndex implements vscode.Disposable {
   private directories: string[] = [];
@@ -52,6 +52,11 @@ export class PackageIndex implements vscode.Disposable {
     );
   }
 
+  // Settles when the scan that was requested last has finished.
+  get settled(): Promise<void> {
+    return this.scanning;
+  }
+
   get packages(): readonly string[] {
     return this.directories;
   }
@@ -62,7 +67,7 @@ export class PackageIndex implements vscode.Disposable {
       const roots = (vscode.workspace.workspaceFolders ?? [])
         .filter((folder) => folder.uri.scheme === 'file')
         .map((folder) => folder.uri.fsPath);
-      const found = packageDirectories(
+      const found = workspacePackages(
         manifests.filter((uri) => uri.scheme === 'file').map((uri) => uri.fsPath),
         roots,
       );

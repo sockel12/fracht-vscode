@@ -8,7 +8,7 @@ import {
   versionCommand,
   type FrachtStatus,
 } from './core/discovery';
-import { serverGaveUpMessage, serverStartFailedMessage, statusMessage } from './core/messages';
+import { serverGaveUpMessage, serverStartFailedMessage, statusMessage, type UserMessage } from './core/messages';
 import { frachtHome, isServedFile, servedFilePatterns, type FilePattern } from './core/servedFiles';
 import { summarize, type ServerState } from './core/statusSummary';
 import { BuildProblems } from './buildProblems';
@@ -62,6 +62,7 @@ export class FrachtExtension implements vscode.Disposable {
   private readonly files: readonly FilePattern[];
   private readonly workingDirectory: string | undefined;
   private readonly disposables: { dispose(): unknown }[] = [];
+  private readonly held = new Map<'status' | 'server', UserMessage>();
   private status: FrachtStatus | undefined;
   private checks = 0;
   private disposed = false;
@@ -71,14 +72,17 @@ export class FrachtExtension implements vscode.Disposable {
     this.log = vscode.window.createOutputChannel('fracht', { log: true });
     this.notifier = new Notifier(this.log);
     this.server = new LanguageServer(this.log, {
-      stateChanged: () => {
+      stateChanged: (state) => {
+        if (state === 'running') {
+          this.held.delete('server');
+        }
         this.updateStatusItem();
       },
       gaveUp: (crashes, windowMinutes) => {
-        this.notifier.showOnce(serverGaveUpMessage(crashes, windowMinutes));
+        this.report('server', serverGaveUpMessage(crashes, windowMinutes));
       },
       startFailed: (command: Command, reason) => {
-        this.notifier.showOnce(serverStartFailedMessage(command.program, reason));
+        this.report('server', serverStartFailedMessage(command.program, reason));
       },
     });
     this.workingDirectory = vscode.workspace.workspaceFolders?.find((folder) => folder.uri.scheme === 'file')?.uri
@@ -137,6 +141,9 @@ export class FrachtExtension implements vscode.Disposable {
       this.tests,
       vscode.tasks.registerTaskProvider(TASK_TYPE, tasks),
       vscode.commands.registerCommand(RESTART_COMMAND, () => this.restart()),
+      this.packages.onDidChange(() => {
+        this.releaseHeld();
+      }),
       vscode.workspace.onDidChangeConfiguration((event) => {
         if (event.affectsConfiguration('fracht.path')) {
           this.log.info('The setting fracht.path changed.');
@@ -191,6 +198,7 @@ export class FrachtExtension implements vscode.Disposable {
   private restart(): Promise<void> {
     this.log.info('Restart of the language server requested.');
     this.notifier.forget();
+    this.held.clear();
     return this.enqueueRefresh();
   }
 
@@ -205,8 +213,32 @@ export class FrachtExtension implements vscode.Disposable {
     return this.queue;
   }
 
+  // Problems with fracht are told on their own only in a workspace that has a package; elsewhere
+  // the extension may be active for one file or a debug session, and the language status shows
+  // the state. They are told once a package appears.
+  private report(kind: 'status' | 'server', message: UserMessage): void {
+    if (this.packages.packages.length > 0) {
+      this.notifier.showOnce(message);
+    } else {
+      this.log.info(`Not shown, as this workspace has no fracht package: ${message.text}`);
+      this.held.set(kind, message);
+    }
+  }
+
+  private releaseHeld(): void {
+    if (this.packages.packages.length === 0) {
+      return;
+    }
+    const messages = [...this.held.values()];
+    this.held.clear();
+    for (const message of messages) {
+      this.notifier.showOnce(message);
+    }
+  }
+
   private async refresh(): Promise<void> {
     const status = await this.findFracht();
+    await this.packages.settled;
     if (this.disposed) {
       return;
     }
@@ -215,8 +247,9 @@ export class FrachtExtension implements vscode.Disposable {
     const message = statusMessage(status);
     if (message === undefined) {
       this.notifier.forget();
+      this.held.delete('status');
     } else {
-      this.notifier.showOnce(message);
+      this.report('status', message);
     }
     this.updateStatusItem();
     this.compileCommands.refreshMissing();
