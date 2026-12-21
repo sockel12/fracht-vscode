@@ -14,7 +14,8 @@
 // `fail-compdb = true` or, with `--locked`, while Fracht.lock has a line `# stale`; `clean` forgets the earlier runs (and leaves build/ to the other tests); `new` creates a package directory.
 // `metadata` describes src/main.cpp, src/bin/*.cpp and tests/ as fracht would, or fails while the
 // manifest has the line `fail-metadata = true`, and adds the object `run-environment` of fake-fracht.json
-// as the key of that name; `run` prints what it would run. A `test --no-run`
+// as the key of that name; with FAKE_FRACHT_VERSION 0.6.0 or newer, a Fracht.toml with [workspace] (`members`, `exclude`, one `*` as a whole name) is
+// a workspace as in fracht 0.6.0; `run` prints what it would run. A `test --no-run`
 // that succeeds writes the test programs that `metadata` names (see writeTestPrograms).
 import { spawn } from 'node:child_process';
 import {
@@ -300,7 +301,11 @@ function build(cwd: string, args: readonly string[]): number {
   );
   const exitCode = replay(cwd, command, samples, json);
   if (command === 'test' && exitCode === 0) {
-    writeTestPrograms(cwd, args);
+    const top = workspaceTop(cwd);
+    const directories = top === cwd ? members(top).map((member) => member.directory) : [cwd];
+    for (const directory of directories) {
+      writeTestPrograms(directory, args);
+    }
   }
   return exitCode;
 }
@@ -318,8 +323,9 @@ function compdb(cwd: string, args: readonly string[]): number {
     );
     return 1;
   }
-  mkdirSync(path.join(cwd, 'build'), { recursive: true });
-  writeFileSync(path.join(cwd, 'build', 'compile_commands.json'), '[]\n');
+  const file = path.join(workspaceTop(cwd) ?? cwd, 'build', 'compile_commands.json');
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, '[]\n');
   process.stdout.write('Wrote build/compile_commands.json\n');
   return 0;
 }
@@ -344,12 +350,92 @@ interface TestProgram {
   readonly googletest: boolean;
 }
 
+// From 0.6.0 on, a Fracht.toml with [workspace] makes the packages below it members that share
+// one build/ and one compile_commands.json at the top; a top without [package] is no package.
+function supportsWorkspaces(): boolean {
+  const [major = 0, minor = 0] = version.split('.').map(Number);
+  return major > 0 || minor >= 6;
+}
+
+function declaresWorkspace(manifest: string): boolean {
+  return /^\s*\[workspace\]/m.test(manifest);
+}
+
+function workspaceTop(cwd: string): string | undefined {
+  if (!supportsWorkspaces()) {
+    return undefined;
+  }
+  for (let directory = cwd; ; directory = path.dirname(directory)) {
+    const file = path.join(directory, 'Fracht.toml');
+    if (existsSync(file) && declaresWorkspace(readFileSync(file, 'utf8'))) {
+      const excluded = stringList(readFileSync(file, 'utf8'), 'exclude').map((entry) => path.join(directory, entry));
+      return excluded.some((entry) => cwd === entry || cwd.startsWith(`${entry}${path.sep}`)) ? undefined : directory;
+    }
+    if (path.dirname(directory) === directory) {
+      return undefined;
+    }
+  }
+}
+
+function stringList(manifest: string, key: string): string[] {
+  const list = new RegExp(`^${key}\\s*=\\s*\\[([^\\]]*)\\]`, 'm').exec(manifest)?.[1] ?? '';
+  return [...list.matchAll(/"([^"]*)"/g)].map((match) => match[1] ?? '');
+}
+
+function expand(top: string, pattern: string): string[] {
+  const [first = '', ...rest] = pattern.split('/');
+  const names = first === '*' ? (existsSync(top) ? readdirSync(top).sort() : []) : [first];
+  return names.flatMap((name) => {
+    const directory = path.join(top, name);
+    return rest.length === 0 ? [directory] : expand(directory, rest.join('/'));
+  });
+}
+
+interface Member {
+  readonly name: string;
+  readonly directory: string;
+}
+
+function members(top: string): Member[] {
+  const text = readFileSync(path.join(top, 'Fracht.toml'), 'utf8');
+  const excluded = stringList(text, 'exclude').map((entry) => path.join(top, entry));
+  const directories = [
+    ...(/^\[package\]/m.test(text) ? [top] : []),
+    ...stringList(text, 'members')
+      .flatMap((pattern) => expand(top, pattern))
+      .filter((directory) => existsSync(path.join(directory, 'Fracht.toml')) && !excluded.includes(directory)),
+  ];
+  return directories.sort().map((directory) => ({ name: packageName(directory), directory }));
+}
+
+function packageName(directory: string): string {
+  const text = readFileSync(path.join(directory, 'Fracht.toml'), 'utf8');
+  return /^name = "([^"]+)"/m.exec(text)?.[1] ?? path.basename(directory);
+}
+
+function workspaceObject(top: string): object {
+  return {
+    directory: top,
+    manifest: path.join(top, 'Fracht.toml'),
+    'build-directory': path.join(top, 'build'),
+    'compile-commands': path.join(top, 'build', 'compile_commands.json'),
+    members: members(top),
+  };
+}
+
 function describe(cwd: string, args: readonly string[]): { metadata: object; tests: TestProgram[] } {
   const manifest = readFileSync(path.join(cwd, 'Fracht.toml'), 'utf8');
   const name = /^name = "([^"]+)"/m.exec(manifest)?.[1] ?? path.basename(cwd);
   const profile = args.includes('--release') ? 'release' : 'dev';
   const target = optionValue(args, '--target');
-  const output = path.join(cwd, 'build', ...(target === undefined ? [] : ['target', target]), profile);
+  const top = workspaceTop(cwd);
+  const output = path.join(
+    top ?? cwd,
+    'build',
+    ...(target === undefined ? [] : ['target', target]),
+    profile,
+    ...(top === undefined ? [] : [name]),
+  );
   const bin = (file: string): string => path.join(output, 'bin', file);
   const programs = [
     ...(existsSync(path.join(cwd, 'src', 'main.cpp')) ? [{ name, path: bin(name), sources: ['src/main.cpp'] }] : []),
@@ -380,11 +466,12 @@ function describe(cwd: string, args: readonly string[]): { metadata: object; tes
         profile,
         ...(target === undefined ? {} : { target }),
         directory: output,
-        'compile-commands': path.join(cwd, 'build', 'compile_commands.json'),
+        'compile-commands': path.join(top ?? cwd, 'build', 'compile_commands.json'),
       },
       programs,
       tests,
       ...(runEnvironment === undefined ? {} : { 'run-environment': runEnvironment }),
+      ...(top === undefined ? {} : { workspace: workspaceObject(top) }),
     },
     tests,
   };
@@ -394,6 +481,17 @@ function metadata(cwd: string, args: readonly string[]): number {
   const manifest = readFileSync(path.join(cwd, 'Fracht.toml'), 'utf8');
   if (manifest.includes('fail-metadata = true')) {
     process.stderr.write(`error: ${path.join(cwd, 'Fracht.toml')}: TOML parse error at line 1, column 1\n`);
+    return 1;
+  }
+  const top = workspaceTop(cwd);
+  if (top !== undefined && !/^\[package\]/m.test(manifest) && declaresWorkspace(manifest)) {
+    process.stdout.write(
+      `${JSON.stringify({ format: 1, fracht: version, workspace: workspaceObject(top) }, null, 2)}\n`,
+    );
+    return 0;
+  }
+  if (!/^\[package\]/m.test(manifest)) {
+    process.stderr.write(`error: ${path.join(cwd, 'Fracht.toml')}: missing field \`package\`\n`);
     return 1;
   }
   process.stdout.write(`${JSON.stringify(describe(cwd, args).metadata, null, 2)}\n`);

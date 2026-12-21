@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { parseMetadata, type Metadata, type MetadataResult } from '../../src/core/metadata';
+import { parseMetadata, parseMetadataDocument, type Metadata, type MetadataResult } from '../../src/core/metadata';
 
 // The example of the documentation of `fracht metadata` (fracht pull request #34).
 const EXAMPLE = {
@@ -199,5 +199,69 @@ describe('parseMetadata', () => {
   test('refuses what is not JSON or not an object', () => {
     assert.match(error(parseMetadata('error: no Fracht.toml')), /cannot be read: is not JSON/);
     assert.match(error(parseMetadata('[]')), /cannot be read: is a list, not an object$/);
+  });
+});
+
+// What fracht 0.6.0 prints in a workspace (docs/content/commands/fracht-metadata.md).
+const WORKSPACE = {
+  directory: '/home/you/shop',
+  manifest: '/home/you/shop/Fracht.toml',
+  'build-directory': '/home/you/shop/build',
+  'compile-commands': '/home/you/shop/build/compile_commands.json',
+  members: [
+    { name: 'app', directory: '/home/you/shop/app' },
+    { name: 'core', directory: '/home/you/shop/libs/core' },
+  ],
+};
+
+describe('parseMetadataDocument', () => {
+  test('the top of a workspace without a package has only the workspace', () => {
+    const parsed = parseMetadataDocument(JSON.stringify({ format: 1, fracht: '0.6.0', workspace: WORKSPACE }));
+    assert.ok(parsed.ok);
+    assert.deepEqual(parsed.document, {
+      kind: 'workspace',
+      frachtVersion: '0.6.0',
+      workspace: {
+        directory: '/home/you/shop',
+        manifest: '/home/you/shop/Fracht.toml',
+        buildDirectory: '/home/you/shop/build',
+        compileCommands: '/home/you/shop/build/compile_commands.json',
+        members: WORKSPACE.members,
+      },
+    });
+  });
+
+  test('a member has its package and the workspace', () => {
+    const parsed = parseMetadataDocument(withChange((copy) => (copy.workspace = WORKSPACE)));
+    assert.ok(parsed.ok && parsed.document.kind === 'package');
+    const names = parsed.document.metadata.workspace;
+    assert.deepEqual(names, {
+      directory: '/home/you/shop',
+      manifest: '/home/you/shop/Fracht.toml',
+      buildDirectory: '/home/you/shop/build',
+      compileCommands: '/home/you/shop/build/compile_commands.json',
+      members: WORKSPACE.members,
+    });
+  });
+
+  test('output before fracht 0.6.0 has no workspace', () => {
+    const parsed = parseMetadataDocument(JSON.stringify(EXAMPLE));
+    assert.ok(parsed.ok && parsed.document.kind === 'package');
+    assert.equal(parsed.document.metadata.workspace, undefined);
+  });
+
+  test('a workspace that lacks its members is an error that names them', () => {
+    const incomplete: Record<string, unknown> = { ...WORKSPACE };
+    delete incomplete.members;
+    const parsed = parseMetadataDocument(JSON.stringify({ format: 1, fracht: '0.6.0', workspace: incomplete }));
+    assert.ok(!parsed.ok);
+    assert.match(parsed.error.message, /`workspace\.members` is missing/);
+  });
+
+  test('a top without a package is no package', () => {
+    assert.match(
+      error(parseMetadata(JSON.stringify({ format: 1, fracht: '0.6.0', workspace: WORKSPACE }))),
+      /top of a workspace that is no package/,
+    );
   });
 });
