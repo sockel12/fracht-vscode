@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { describeCommand } from './core/command';
-import { debugConfiguration, foreignTargetMessage } from './core/debugging';
+import { debugConfiguration, foreignTargetMessage, mergeEnvironment } from './core/debugging';
 import { metadataArgs, readTaskDefinition, testBuildStep } from './core/frachtCommands';
 import { filterRuns } from './core/googletestFilter';
 import { allCases, fullName, isDisabled, type TestCase, type TestList } from './core/googletestList';
@@ -778,7 +778,15 @@ export class TestExplorer implements vscode.Disposable {
         recorder.errored(programItem, listing.error);
         continue;
       }
-      const run = { directory, test, choice, list: listing?.list, programItem, target: selection.target };
+      const run = {
+        directory,
+        test,
+        choice,
+        list: listing?.list,
+        programItem,
+        target: selection.target,
+        runEnvironment: state.metadata.runEnvironment,
+      };
       if (profile === 'debug') {
         await this.debugProgram(run, recorder, token);
       } else {
@@ -971,7 +979,7 @@ export class TestExplorer implements vscode.Disposable {
           program: run.test.path,
           args: [...filter, ...(results === undefined ? [] : [`--gtest_output=json:${results}`])],
           cwd: run.directory,
-          env: {},
+          env: mergeEnvironment(run.runEnvironment, {}),
         },
         chosen,
         this.platform,
@@ -1045,6 +1053,7 @@ interface ProgramRun {
   readonly list: TestList | undefined;
   readonly programItem: vscode.TestItem;
   readonly target: string | undefined;
+  readonly runEnvironment: Readonly<Record<string, string>> | undefined;
 }
 
 function snapshot(item: vscode.TestItem): TestItemSnapshot {

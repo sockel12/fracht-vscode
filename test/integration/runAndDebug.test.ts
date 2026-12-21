@@ -9,6 +9,7 @@ import {
   openFixture,
   root,
   SCRATCH,
+  variablesOf,
   waitFor,
   waitForCall,
   waitForSnapshot,
@@ -53,23 +54,6 @@ async function withGdb<T>(present: boolean, body: () => Thenable<T>): Promise<T>
   } finally {
     process.env.PATH = saved;
   }
-}
-
-// The variables a debugger is started with: `env`, an object, or `environment`, a list of names and values.
-function variablesOf(session: Record<string, unknown>): Record<string, string> {
-  const { env, environment } = session;
-  if (Array.isArray(environment)) {
-    return Object.fromEntries(
-      environment.flatMap((entry: unknown) =>
-        typeof entry === 'object' && entry !== null && 'name' in entry && 'value' in entry
-          ? [[String(entry.name), String(entry.value)]]
-          : [],
-      ),
-    );
-  }
-  return typeof env === 'object' && env !== null
-    ? Object.fromEntries(Object.entries(env).map(([name, value]) => [name, String(value)]))
-    : {};
 }
 
 async function setDebugger(value: string | undefined): Promise<void> {

@@ -11,6 +11,7 @@ import {
   root,
   sleep,
   TEST_PROGRAM_CALLS,
+  variablesOf,
   waitFor,
   waitForSnapshot,
   WITH_REAL_FRACHT,
@@ -302,6 +303,47 @@ suite('test explorer', () => {
       assert.match(String(session.args[1]), /^--gtest_output=json:/);
       assert.ok(record.ended);
       assert.ok(record.events.some((event) => event.state === 'started'));
+    } finally {
+      await vscode.workspace
+        .getConfiguration('fracht')
+        .update('debug.debugger', undefined, vscode.ConfigurationTarget.Global);
+    }
+  });
+
+  for (const chosen of ['codelldb', 'lldb-dap', 'cpptools']) {
+    test(`a test debugged with ${chosen} gets the run environment of fracht metadata`, async function () {
+      if (DEBUGGERS !== 'stand-ins') {
+        this.skip();
+      }
+      await vscode.workspace
+        .getConfiguration('fracht')
+        .update('debug.debugger', chosen, vscode.ConfigurationTarget.Global);
+      try {
+        options({ 'run-environment': { QT_PLUGIN_PATH: '/qt/plugins', OUR_MODULE_PATH: '/our' } });
+        const before = sessions().length;
+        await tests.run([testId(caseNode('Greeting', 'SaysHello'))], 'debug').done;
+        const session = await waitFor('the stand-in debugger', () => sessions()[before]);
+        assert.deepEqual(variablesOf(session), { OUR_MODULE_PATH: '/our', QT_PLUGIN_PATH: '/qt/plugins' });
+      } finally {
+        await vscode.workspace
+          .getConfiguration('fracht')
+          .update('debug.debugger', undefined, vscode.ConfigurationTarget.Global);
+      }
+    });
+  }
+
+  test('a test debugged without run-environment in the metadata gets no variables', async function () {
+    if (DEBUGGERS !== 'stand-ins') {
+      this.skip();
+    }
+    await vscode.workspace
+      .getConfiguration('fracht')
+      .update('debug.debugger', 'codelldb', vscode.ConfigurationTarget.Global);
+    try {
+      const before = sessions().length;
+      await tests.run([testId(caseNode('Greeting', 'SaysHello'))], 'debug').done;
+      const session = await waitFor('the stand-in debugger', () => sessions()[before]);
+      assert.deepEqual(session.env, {});
     } finally {
       await vscode.workspace
         .getConfiguration('fracht')
