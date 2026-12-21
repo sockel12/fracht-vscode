@@ -13,8 +13,15 @@ still change.
 
 ## Installation
 
-Until the extension is on the Visual Studio Marketplace, install it from a
-release: download `fracht-<version>.vsix` from
+From the Visual Studio Marketplace: search for **fracht** in the Extensions
+view, or run
+
+```console
+$ code --install-extension sockel12.fracht
+```
+
+From a release, for example in VS Code builds without the Marketplace: download
+`fracht-<version>.vsix` from
 [the releases](https://github.com/sockel12/fracht-vscode/releases), then either
 run **Extensions: Install from VSIX...** from the Command Palette and pick the
 file, or run

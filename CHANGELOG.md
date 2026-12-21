@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 - unreleased
+## 0.1.0 - 2026-12-21
 
 The first version. It needs fracht 0.4.0 or newer and VS Code 1.91 or newer, on
 Linux or macOS.
@@ -15,7 +15,8 @@ Linux or macOS.
   problem matcher `$fracht`.
 - Build, Test and Lint fill the Problems view from fracht's JSON messages.
 - Run and debug programs and test programs of a package, with CodeLLDB, C/C++
-  or LLDB DAP; the debug type `fracht` for `launch.json`.
+  or LLDB DAP (on Linux, C/C++ with gdb comes first); the debug type `fracht`
+  for `launch.json`.
 - The Testing view shows the test programs of every package and, for googletest,
   their suites and tests at their place in the source; it runs and debugs them
   with results per test, and builds only when asked.
