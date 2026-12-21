@@ -55,6 +55,23 @@ async function withGdb<T>(present: boolean, body: () => Thenable<T>): Promise<T>
   }
 }
 
+// The variables a debugger is started with: `env`, an object, or `environment`, a list of names and values.
+function variablesOf(session: Record<string, unknown>): Record<string, string> {
+  const { env, environment } = session;
+  if (Array.isArray(environment)) {
+    return Object.fromEntries(
+      environment.flatMap((entry: unknown) =>
+        typeof entry === 'object' && entry !== null && 'name' in entry && 'value' in entry
+          ? [[String(entry.name), String(entry.value)]]
+          : [],
+      ),
+    );
+  }
+  return typeof env === 'object' && env !== null
+    ? Object.fromEntries(Object.entries(env).map(([name, value]) => [name, String(value)]))
+    : {};
+}
+
 async function setDebugger(value: string | undefined): Promise<void> {
   await vscode.workspace.getConfiguration('fracht').update('debug.debugger', value, vscode.ConfigurationTarget.Global);
 }
@@ -316,6 +333,54 @@ suite('debug', () => {
     });
     assert.equal(await started, true);
     assert.equal((await nextSession(before)).program, program('tool'));
+  });
+
+  for (const chosen of ['codelldb', 'lldb-dap', 'cpptools']) {
+    test(`${chosen} gets the run environment of fracht metadata, and the user's variable wins`, async () => {
+      await setDebugger(chosen);
+      writeFileSync(
+        path.join(root(), 'fake-fracht.json'),
+        JSON.stringify({ 'run-environment': { GREETING: 'from fracht', QT_PLUGIN_PATH: '/qt/plugins' } }),
+      );
+      const before = sessions().length;
+      const callsBefore = calls().length;
+      const started = await withGdb(true, () =>
+        vscode.debug.startDebugging(vscode.workspace.workspaceFolders?.[0], {
+          type: 'fracht',
+          request: 'launch',
+          name: 'with variables',
+          program: 'hello',
+          env: { GREETING: 'mine', OTHER: '1' },
+        }),
+      );
+      assert.equal(started, true);
+      assert.deepEqual(variablesOf(await nextSession(before)), {
+        GREETING: 'mine',
+        OTHER: '1',
+        QT_PLUGIN_PATH: '/qt/plugins',
+      });
+      assert.equal(
+        calls()
+          .slice(callsBefore)
+          .filter((c) => c.args[0] === 'metadata').length,
+        2,
+      );
+    });
+  }
+
+  test('metadata without run-environment changes nothing', async () => {
+    await setDebugger('codelldb');
+    const before = sessions().length;
+    assert.equal(await vscode.commands.executeCommand('fracht.debug', 'hello'), true);
+    assert.deepEqual(variablesOf(await nextSession(before)), {});
+  });
+
+  test('an empty run-environment changes nothing', async () => {
+    await setDebugger('codelldb');
+    writeFileSync(path.join(root(), 'fake-fracht.json'), JSON.stringify({ 'run-environment': {} }));
+    const before = sessions().length;
+    assert.equal(await vscode.commands.executeCommand('fracht.debug', 'hello'), true);
+    assert.deepEqual(variablesOf(await nextSession(before)), {});
   });
 
   test('a failed build starts no debugger', async () => {
