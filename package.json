@@ -90,7 +90,7 @@
           "type": "string",
           "default": "",
           "scope": "machine-overridable",
-          "markdownDescription": "The fracht program to use, as an absolute path. Empty: `fracht` from `PATH`. A workspace you do not trust cannot set it."
+          "markdownDescription": "The fracht program to use, as an absolute path (`~/` is expanded). Empty: `fracht` from `PATH`. A workspace you do not trust cannot set it."
         },
         "fracht.compileCommands.autoRefresh": {
           "type": "boolean",
