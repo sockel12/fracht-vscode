@@ -31,8 +31,10 @@ a package with `fracht new`, builds and lints it, and checks the Problems view a
 
 The VS Code profiles of the runs are in `.vscode-test/profiles`. VS Code puts a
 socket there whose path must stay below 104 characters; in a checkout with a
-longer path, VS Code does not start, and `FRACHT_TEST_PROFILES` names another
-directory, such as a short symbolic link into `.vscode-test`. On macOS 27, the
+longer path, VS Code does not start; `FRACHT_TEST_PROFILES` then names a short
+directory, such as a symbolic link to `.vscode-test`, and the profiles go into
+`profiles` below it. That directory `profiles` is emptied on every run; nothing
+else in the one you name is touched. On macOS 27, the
 terminal host of VS Code 1.91 keeps crashing (`ptyHost terminated unexpectedly`
 in the log), so tasks that run in a terminal fail there; CI runs 1.91 on the
 macOS of GitHub's runners, where it works.
