@@ -2,7 +2,7 @@
   "name": "fracht",
   "displayName": "fracht",
   "description": "fracht, the package manager and build tool for C++, in VS Code: build, test, run and debug packages, their tests in the Testing view, problems from the compiler and clang-tidy, and a language server for Fracht.toml.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "sockel12",
   "preview": true,
   "icon": "images/icon.png",
