@@ -417,7 +417,7 @@ function writeTestPrograms(cwd: string, args: readonly string[]): void {
     }
     const body = test.googletest
       ? `ELECTRON_RUN_AS_NODE=1 exec ${shellWord(process.execPath)} ${shellWord(path.join(__dirname, 'googletest.js'))} "$0" "$@"`
-      : `echo "fake test program ${test.name}: checked"\nexit ${typeof exitCode === 'number' ? String(exitCode) : '0'}`;
+      : `echo "fake test program ${test.name}: checked, OUR_MODULE_PATH=\${OUR_MODULE_PATH-}"\nexit ${typeof exitCode === 'number' ? String(exitCode) : '0'}`;
     writeFileSync(test.path, `#!/bin/sh\n${body}\n`);
     chmodSync(test.path, 0o755);
   }

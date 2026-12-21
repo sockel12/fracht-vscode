@@ -220,6 +220,25 @@ suite('test explorer', () => {
     ]);
   });
 
+  test('a test run from the Testing view, and the listing before it, get the run environment of fracht metadata', async () => {
+    const modules = (before: number): unknown[] =>
+      calls(TEST_PROGRAM_CALLS)
+        .slice(before)
+        .map((call) => ('module' in call ? call.module : undefined));
+    let before = calls(TEST_PROGRAM_CALLS).length;
+    await tests.run([testId(caseNode('Greeting', 'SaysHello'))], 'run').done;
+    assert.ok(modules(before).length > 0);
+    assert.ok(modules(before).every((value) => value === null));
+    options({ 'run-environment': { OUR_MODULE_PATH: '/our' } });
+    await tests.refresh();
+    before = calls(TEST_PROGRAM_CALLS).length;
+    await tests.run([testId(caseNode('Greeting', 'SaysHello'))], 'run').done;
+    const seen = modules(before);
+    assert.ok(seen.length >= 2);
+    assert.ok(seen.every((value) => value === '/our'));
+    assert.ok(programCalls(before).some((args) => args[0] === '--gtest_list_tests'));
+  });
+
   test('Run All of the Testing view runs each test program whole', async () => {
     const before = tests.runs().length;
     const programsBefore = calls(TEST_PROGRAM_CALLS).length;
@@ -401,7 +420,10 @@ suite('test explorer', () => {
       assert.equal(item.canResolveChildren, false);
       let record = await tests.run([testId(node)], 'run').done;
       assert.equal(final(record, node)?.state, 'passed');
-      assert.match(record.output, /fake test program extra: checked/);
+      assert.match(record.output, /fake test program extra: checked, OUR_MODULE_PATH=\n/);
+      options({ 'run-environment': { OUR_MODULE_PATH: '/our' } }, extra);
+      record = await tests.run([testId(node)], 'run').done;
+      assert.match(record.output, /fake test program extra: checked, OUR_MODULE_PATH=\/our\n/);
       options({ 'plain-exit-code': 3 }, extra);
       record = await tests.run([testId(node)], 'run').done;
       assert.deepEqual(
