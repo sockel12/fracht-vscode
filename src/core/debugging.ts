@@ -71,6 +71,14 @@ export type DebugConfiguration = Readonly<Record<string, unknown>> & {
   readonly name: string;
 };
 
+// The variables of `fracht metadata` under the user's own: a name that both give keeps the user's value.
+export function mergeEnvironment(
+  fracht: Readonly<Record<string, string>> | undefined,
+  user: Readonly<Record<string, string>>,
+): Readonly<Record<string, string>> {
+  return { ...fracht, ...user };
+}
+
 // Sources, for what goes where:
 // CodeLLDB: https://github.com/vadimcn/codelldb/blob/master/MANUAL.md (`terminal`, `env`)
 // C/C++: https://code.visualstudio.com/docs/cpp/launch-json-reference (`MIMode`, `environment`,

@@ -128,6 +128,24 @@ describe('parseMetadata', () => {
     assert.deepEqual(withPathDependency.dependencies, [{ name: 'zip', version: '0.2.0' }]);
   });
 
+  test('reads run-environment, and leaves it absent without the key', () => {
+    const variables = { QT_PLUGIN_PATH: '/qt/plugins', OUR_MODULE_PATH: '/our' };
+    const metadata = ok(parseMetadata(withChange((copy) => (copy['run-environment'] = variables))));
+    assert.deepEqual(metadata.runEnvironment, variables);
+    assert.equal('runEnvironment' in ok(parseMetadata(JSON.stringify(EXAMPLE))), false);
+  });
+
+  test('run-environment must be an object of strings', () => {
+    assert.match(
+      error(parseMetadata(withChange((copy) => (copy['run-environment'] = { A: 1 })))),
+      /`run-environment\.A` is the number 1, not a string$/,
+    );
+    assert.match(
+      error(parseMetadata(withChange((copy) => (copy['run-environment'] = ['A=1'])))),
+      /`run-environment` is a list, not an object$/,
+    );
+  });
+
   test('an empty list of dependencies is kept apart from none known', () => {
     assert.deepEqual(ok(parseMetadata(withChange((copy) => (copy.dependencies = [])))).dependencies, []);
   });
