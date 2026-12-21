@@ -29,6 +29,16 @@ a package with `fracht new`, builds and lints it, and checks the Problems view a
 `test/fixtures/workspace` in its own scratch directory. On Linux, run them under
 `xvfb-run`.
 
+The VS Code profiles of the runs are in `.vscode-test/profiles`. VS Code puts a
+socket there whose path must stay below 104 characters; in a checkout with a
+longer path, VS Code does not start; `FRACHT_TEST_PROFILES` then names a short
+directory, such as a symbolic link to `.vscode-test`, and the profiles go into
+`profiles` below it. That directory `profiles` is emptied on every run; nothing
+else in the one you name is touched. On macOS 27, the
+terminal host of VS Code 1.91 keeps crashing (`ptyHost terminated unexpectedly`
+in the log), so tasks that run in a terminal fail there; CI runs 1.91 on the
+macOS of GitHub's runners, where it works.
+
 Debugging is tested with stand-ins: `test/stand-in-debugger/` is a tiny extension
 that the tests install three times, under the ids of CodeLLDB, C/C++ and lldb-dap,
 each with its debug type; it records the configuration it is started with and
