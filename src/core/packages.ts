@@ -49,6 +49,24 @@ export function packageDirectories(manifests: readonly string[], roots: readonly
   );
 }
 
+// A workspace folder is a fracht project if a package lies in it or one directory below it, the
+// rule that rust-analyzer applies to Cargo.toml. Only then are its packages found, however deep
+// they lie; in any other folder, manifests are test fixtures or templates and none counts.
+export function workspacePackages(manifests: readonly string[], roots: readonly string[]): string[] {
+  const found = new Set<string>();
+  for (const root of roots) {
+    const inside = manifests.filter((manifest) => {
+      const directory = path.dirname(manifest);
+      return directory === root || isInside(root, directory);
+    });
+    const directories = packageDirectories(inside, [root]);
+    if (directories.some((directory) => directory === root || segments(root, directory).length === 1)) {
+      directories.forEach((directory) => found.add(directory));
+    }
+  }
+  return [...found].sort();
+}
+
 export function packageOf(file: string, packages: readonly string[]): string | undefined {
   return packages
     .filter((directory) => isInside(directory, file))

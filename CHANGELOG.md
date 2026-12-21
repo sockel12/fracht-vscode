@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- The extension now stays quiet in a workspace folder that is not a fracht
+  project, one with no `Fracht.toml` at its top or one level below it: no
+  status bar entry, no Testing view entries, no background refresh of compile
+  commands and no messages about fracht, even if manifests lie deeper, as test
+  fixtures or templates. Opening a `Fracht.toml` still starts the language
+  server for that file. In a project, packages are found as before, however
+  deep.
+
 ## 0.1.0 - 2026-12-21
 
 The first version. It needs fracht 0.4.0 or newer and VS Code 1.91 or newer, on

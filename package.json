@@ -40,7 +40,8 @@
   },
   "main": "./dist/extension.js",
   "activationEvents": [
-    "workspaceContains:**/Fracht.toml",
+    "workspaceContains:Fracht.toml",
+    "workspaceContains:*/Fracht.toml",
     "onLanguage:fracht-toml",
     "onDebugResolve:fracht",
     "onDebugDynamicConfigurations:fracht",

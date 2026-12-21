@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { affectsCompileCommands, isCodeFile, packageDirectories, packageOf } from '../../src/core/packages';
+import {
+  affectsCompileCommands,
+  isCodeFile,
+  packageDirectories,
+  packageOf,
+  workspacePackages,
+} from '../../src/core/packages';
 
 const ROOT = '/work';
 
@@ -24,6 +30,62 @@ describe('packageDirectories', () => {
 
   test('several workspace folders', () => {
     assert.deepEqual(packageDirectories(['/a/Fracht.toml', '/b/x/Fracht.toml'], ['/a', '/b']), ['/a', '/b/x']);
+  });
+});
+
+describe('workspacePackages', () => {
+  test('a manifest at the top makes the folder a project, and deep packages count', () => {
+    const manifests = ['/work/Fracht.toml', '/work/libs/zip/Fracht.toml', '/work/a/b/c/d/Fracht.toml'];
+    assert.deepEqual(workspacePackages(manifests, [ROOT]), ['/work', '/work/a/b/c/d', '/work/libs/zip']);
+  });
+
+  test('a manifest one level below makes the folder a project, and deeper ones count', () => {
+    const manifests = ['/work/app/Fracht.toml', '/work/app/libs/zip/Fracht.toml', '/work/x/y/z/Fracht.toml'];
+    assert.deepEqual(workspacePackages(manifests, [ROOT]), ['/work/app', '/work/app/libs/zip', '/work/x/y/z']);
+  });
+
+  test('manifests two or more levels below only are not a project', () => {
+    assert.deepEqual(workspacePackages(['/work/crates/fracht/Fracht.toml'], [ROOT]), []);
+    assert.deepEqual(workspacePackages(['/work/a/b/c/Fracht.toml', '/work/d/e/Fracht.toml'], [ROOT]), []);
+  });
+
+  test('no manifest is no project', () => {
+    assert.deepEqual(workspacePackages([], [ROOT]), []);
+  });
+
+  test('a manifest in a hidden directory does not make a project', () => {
+    assert.deepEqual(workspacePackages(['/work/.cache/Fracht.toml'], [ROOT]), []);
+    assert.deepEqual(workspacePackages(['/work/.cache/Fracht.toml', '/work/deep/er/Fracht.toml'], [ROOT]), []);
+    assert.deepEqual(workspacePackages(['/work/.cache/Fracht.toml', '/work/Fracht.toml'], [ROOT]), ['/work']);
+  });
+
+  test('of several workspace folders, deep packages are found only in the project', () => {
+    const manifests = [
+      '/a/Fracht.toml',
+      '/a/deep/er/Fracht.toml',
+      '/b/templates/base/Fracht.toml',
+      '/c/x/Fracht.toml',
+      '/c/x/y/z/Fracht.toml',
+    ];
+    assert.deepEqual(workspacePackages(manifests, ['/a', '/b', '/c']), ['/a', '/a/deep/er', '/c/x', '/c/x/y/z']);
+  });
+
+  test('copies in build/, vendor/ and upstream/ of a package are not packages and make no project', () => {
+    const copies = [
+      '/work/build/dev/deps/fmt-10.2.1-ab12/Fracht.toml',
+      '/work/vendor/fmt-10.2.1/Fracht.toml',
+      '/work/upstream/Fracht.toml',
+    ];
+    assert.deepEqual(workspacePackages(['/work/Fracht.toml', ...copies], [ROOT]), ['/work']);
+    assert.deepEqual(workspacePackages(['/work/app/Fracht.toml', '/work/app/vendor/z/Fracht.toml'], [ROOT]), [
+      '/work/app',
+    ]);
+    assert.deepEqual(workspacePackages(copies.slice(0, 2), [ROOT]), []);
+  });
+
+  test('a folder is a project by a manifest inside it only', () => {
+    assert.deepEqual(workspacePackages(['/other/Fracht.toml'], [ROOT]), []);
+    assert.deepEqual(workspacePackages(['/work2/Fracht.toml'], [ROOT]), []);
   });
 });
 

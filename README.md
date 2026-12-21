@@ -35,6 +35,27 @@ To check that the file was built by this repository's release workflow:
 
 ## Features
 
+### Which workspaces it acts in
+
+A workspace folder is a fracht project if it has a `Fracht.toml` at its top or
+exactly one level below it (`<folder>/Fracht.toml` or
+`<folder>/<dir>/Fracht.toml`). Only then does the extension activate for the
+folder and look for packages; in a project, it finds every package, however
+deep it lies, except those in hidden directories, `node_modules`, `.git`, and
+the `build/`, `vendor/` and `upstream/` of another package. A new `Fracht.toml` at
+the top or one level below makes a folder a project without a reload, and
+deleting the last one ends it.
+
+In a folder that is not a project, the extension does nothing: no status bar
+entry, no entries in the Testing view, no background refresh of compile
+commands, and no messages about fracht. That is so that manifests that lie
+deeper, as test fixtures or templates, do not wake it. Opening a `Fracht.toml`
+or fracht's `config.toml` there still gives you the language server, with the
+language status, for that file.
+
+If your package lies deeper, open that folder, or add it to the workspace as a
+folder of its own (**File: Add Folder to Workspace...**).
+
 ### Commands and tasks
 
 In the Command Palette under **fracht**, for the package of the file you are in

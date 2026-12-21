@@ -51,6 +51,16 @@ function workspace(name) {
   return copy;
 }
 
+// Workspaces that hold only a manifest, for the tests of when the extension counts a folder as a
+// fracht project: one at depth three, one one level below the folder.
+function manifestOnlyWorkspace(name, directory) {
+  const folder = join(scratch, `${name}-workspace`);
+  mkdirSync(join(folder, directory, 'src'), { recursive: true });
+  writeFileSync(join(folder, directory, 'Fracht.toml'), '[package]\nname = "hello"\nversion = "0.1.0"\n');
+  writeFileSync(join(folder, directory, 'src', 'main.cpp'), 'int main() { return 0; }\n');
+  return folder;
+}
+
 // Stand-ins for the three debugger extensions, under their ids; see test/stand-in-debugger.
 const standIns = [
   ['vadimcn.vscode-lldb', 'lldb'],
@@ -87,6 +97,20 @@ const configurations = [
     launchArgs: profile('clean', join(profiles, 'clean-extensions')),
   },
 ];
+
+for (const [name, directory] of [
+  ['deep-manifest', join('a', 'b', 'c')],
+  ['one-level-manifest', 'app'],
+]) {
+  configurations.push({
+    ...common,
+    label: name,
+    files: `out/test/quiet/${name}.test.js`,
+    workspaceFolder: manifestOnlyWorkspace(name, directory),
+    env: environment(name),
+    launchArgs: profile(name, join(profiles, `${name}-extensions`)),
+  });
+}
 
 // Even Better TOML is installed by many users; this run checks that the two get along.
 // The newest release of it may need a newer VS Code than the oldest one this extension supports.
