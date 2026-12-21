@@ -42,6 +42,8 @@ jobs:
           # The oldest version that package.json allows in engines.vscode.
           - os: ubuntu-latest
             vscode: 1.91.0
+          - os: macos-latest
+            vscode: 1.91.0
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
