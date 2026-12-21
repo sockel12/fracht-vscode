@@ -209,20 +209,24 @@ also lists a configuration per program and test program of each package.
 
 **Environment.** `fracht run` and `fracht test` give a program the variables that
 a `[run.env]` table of the package or of its dependencies declares, and those of a
-`[conan]` installation, such as `QT_PLUGIN_PATH`. A debugger does not start the
-program through `fracht run`, so the extension reads these variables from the key
-`run-environment` of `fracht metadata` (after the build, so that a Conan install
-that the build ran is included) and passes them to the debugger: as `env` for
-CodeLLDB and LLDB DAP, as `environment` for C/C++. A variable that you write
-under `env` in your own `launch.json` configuration wins over fracht's value of
-the same name; the others of both are set. This needs fracht 0.6.0 or newer; with
-an older fracht, with no variables, or when fracht could not read the dependencies
-(it then reports the package's own `[run.env]` only), the debugger starts as it
-would without this. A test debugged from the Testing view gets the same variables.
+`[conan]` installation, such as `QT_PLUGIN_PATH`. Every program that the extension
+starts itself gets the variables that `fracht metadata` reports under
+`run-environment`, added to the environment it would have had: the programs that a
+debugger starts (**fracht: Debug**, a `fracht` configuration, a test debugged from the
+Testing view), the tests that the Testing view runs, and the googletest programs it
+runs to list their tests. (**fracht: Run** and the tasks go through `fracht`, which
+sets them itself.) The debugger gets them as `env` for CodeLLDB and LLDB DAP, as
+`environment` for C/C++; a variable that you write under `env` in your own `launch.json`
+configuration wins over fracht's value of the same name, and the others of both are
+set. The extension reads them after the build, so that a Conan install that the build
+ran is included; the listing of a package's tests uses the metadata read before it.
+This needs fracht 0.6.0 or newer; with an older fracht, with no variables, or when
+fracht could not read the dependencies (it then reports the package's own `[run.env]`
+only), nothing is added.
 
 VS Code replaces `${workspaceFolder}`, `${env:NAME}` and similar variables in every value of a
 debug configuration, after fracht's variables are added, so a value that contains such text
-is not passed literally.
+is not passed literally to a debugger.
 
 A program built for another target is not debugged: it runs on a machine of that
 target. The release profile builds without debug information unless the
