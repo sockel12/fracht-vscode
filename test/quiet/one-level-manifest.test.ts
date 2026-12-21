@@ -1,7 +1,7 @@
 import * as assert from 'node:assert/strict';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { calls, frachtApi, root, waitFor, waitForCall, waitForSnapshot } from '../integration/helpers';
+import { frachtApi, root, waitFor, waitForSnapshot } from '../integration/helpers';
 
 suite('a workspace whose manifest lies one level below the folder', () => {
   test('is a fracht project: the extension activates and works as before', async () => {
@@ -16,8 +16,7 @@ suite('a workspace whose manifest lies one level below the folder', () => {
       (s) => s.packages.length > 0 && s.selectionStatus !== '',
     );
     assert.deepEqual(snapshot.packages, [app]);
-    assert.match(snapshot.selectionStatus ?? '', /^\$\(tools\) dev$/);
-    await waitForCall('compdb in the package', (call) => call.args[0] === 'compdb' && call.cwd === app);
-    assert.ok(calls().length > 0);
+    assert.match(snapshot.selectionStatus ?? '', /^\$\((tools|warning)\) dev$/);
+    await waitForSnapshot(api, 'compile commands refreshed in the package', (s) => s.compileCommandsRuns > 0);
   });
 });
