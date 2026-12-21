@@ -10,10 +10,10 @@ const { writeFakeFracht, writeLauncherFor } = require('./out/test/fake-fracht/la
 const { writeStandIn } = require('./out/test/stand-in-debugger/write.js');
 
 // Files of the tests go under FRACHT_TEST_SCRATCH if set. The VS Code profiles of the runs are
-// fresh ones in .vscode-test/profiles, apart from the developer's own: VS Code puts a socket into
-// the user data directory, and its path must stay below 104 characters.
+// fresh ones in .vscode-test/profiles, or FRACHT_TEST_PROFILES, apart from the developer's own:
+// VS Code puts a socket into the user data directory, and its path must stay below 104 characters.
 const scratch = realpathSync(mkdtempSync(join(process.env.FRACHT_TEST_SCRATCH ?? tmpdir(), 'fracht-vscode-test-')));
-const profiles = join(import.meta.dirname, '.vscode-test', 'profiles');
+const profiles = process.env.FRACHT_TEST_PROFILES || join(import.meta.dirname, '.vscode-test', 'profiles');
 rmSync(profiles, { recursive: true, force: true });
 const version = process.env.FRACHT_VSCODE_VERSION ?? 'stable';
 
