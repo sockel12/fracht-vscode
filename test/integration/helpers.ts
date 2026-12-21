@@ -1,6 +1,7 @@
 import * as path from 'node:path';
-import { existsSync, readFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import * as vscode from 'vscode';
+import { isExecutableFile } from '../../src/process';
 import type { FrachtApi, Snapshot } from '../../src/frachtExtension';
 
 export const WORKSPACE = process.env.FRACHT_TEST_WORKSPACE ?? '';
@@ -107,4 +108,40 @@ export function root(): string {
     throw new Error('the tests need a workspace folder');
   }
   return folder.uri.fsPath;
+}
+
+export // The variables a debugger is started with: `env`, an object, or `environment`, a list of names and values.
+function variablesOf(session: Record<string, unknown>): Record<string, string> {
+  const { env, environment } = session;
+  if (Array.isArray(environment)) {
+    return Object.fromEntries(
+      environment.flatMap((entry: unknown) =>
+        typeof entry === 'object' && entry !== null && 'name' in entry && 'value' in entry
+          ? [[String(entry.name), String(entry.value)]]
+          : [],
+      ),
+    );
+  }
+  return typeof env === 'object' && env !== null
+    ? Object.fromEntries(Object.entries(env).map(([name, value]) => [name, String(value)]))
+    : {};
+}
+
+export // The extension looks for gdb in the PATH of the extension host, which it shares with the tests.
+async function withGdb<T>(present: boolean, body: () => Thenable<T>): Promise<T> {
+  const saved = process.env.PATH ?? '';
+  const directories = saved.split(path.delimiter).filter((d) => !isExecutableFile(path.join(d, 'gdb')));
+  if (present) {
+    const fake = path.join(SCRATCH, 'gdb');
+    mkdirSync(fake, { recursive: true });
+    writeFileSync(path.join(fake, 'gdb'), '#!/bin/sh\nexit 1\n');
+    chmodSync(path.join(fake, 'gdb'), 0o755);
+    directories.unshift(fake);
+  }
+  process.env.PATH = directories.join(path.delimiter);
+  try {
+    return await body();
+  } finally {
+    process.env.PATH = saved;
+  }
 }

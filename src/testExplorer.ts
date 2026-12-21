@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { describeCommand } from './core/command';
-import { debugConfiguration, foreignTargetMessage } from './core/debugging';
+import { debugConfiguration, foreignTargetMessage, mergeEnvironment } from './core/debugging';
 import { metadataArgs, readTaskDefinition, testBuildStep } from './core/frachtCommands';
 import { filterRuns } from './core/googletestFilter';
 import { allCases, fullName, isDisabled, type TestCase, type TestList } from './core/googletestList';
@@ -408,7 +408,13 @@ export class TestExplorer implements vscode.Disposable {
       return;
     }
     this.log.info(`Listing the tests of ${test.path}`);
-    const outcome = await listTests(test.path, directory, this.scratch, target);
+    const outcome = await listTests(
+      test.path,
+      directory,
+      this.scratch,
+      target,
+      this.states.get(directory)?.metadata?.runEnvironment,
+    );
     if (!outcome.ok) {
       this.log.warn(outcome.message);
     }
@@ -778,7 +784,15 @@ export class TestExplorer implements vscode.Disposable {
         recorder.errored(programItem, listing.error);
         continue;
       }
-      const run = { directory, test, choice, list: listing?.list, programItem, target: selection.target };
+      const run = {
+        directory,
+        test,
+        choice,
+        list: listing?.list,
+        programItem,
+        target: selection.target,
+        runEnvironment: state.metadata.runEnvironment,
+      };
       if (profile === 'debug') {
         await this.debugProgram(run, recorder, token);
       } else {
@@ -854,24 +868,30 @@ export class TestExplorer implements vscode.Disposable {
       const stream = new GoogletestStream();
       let current: vscode.TestItem | undefined;
       let failures = 0;
-      const program = startTestProgram(command.program, command.args, run.directory, {}, (line, from) => {
-        recorder.print(line, current);
-        const event = from === 'stdout' ? stream.line(line) : undefined;
-        if (event?.kind === 'started') {
-          current = cases.get(event.name);
-          if (current !== undefined) {
-            recorder.started(current);
+      const program = startTestProgram(
+        command.program,
+        command.args,
+        run.directory,
+        run.runEnvironment ?? {},
+        (line, from) => {
+          recorder.print(line, current);
+          const event = from === 'stdout' ? stream.line(line) : undefined;
+          if (event?.kind === 'started') {
+            current = cases.get(event.name);
+            if (current !== undefined) {
+              recorder.started(current);
+            }
+          } else if (event?.kind === 'finished') {
+            const item = cases.get(event.name);
+            current = undefined;
+            reported.add(event.name);
+            failures += event.outcome === 'failed' ? 1 : 0;
+            if (item !== undefined) {
+              this.report(item, event, run.directory, recorder);
+            }
           }
-        } else if (event?.kind === 'finished') {
-          const item = cases.get(event.name);
-          current = undefined;
-          reported.add(event.name);
-          failures += event.outcome === 'failed' ? 1 : 0;
-          if (item !== undefined) {
-            this.report(item, event, run.directory, recorder);
-          }
-        }
-      });
+        },
+      );
       const stop = token.onCancellationRequested(() => {
         program.stop();
       });
@@ -928,7 +948,7 @@ export class TestExplorer implements vscode.Disposable {
     recorder.started(item);
     this.log.info(`Running ${run.test.path} in ${run.directory}`);
     const started = Date.now();
-    const program = startTestProgram(run.test.path, [], run.directory, {}, (line) => {
+    const program = startTestProgram(run.test.path, [], run.directory, run.runEnvironment ?? {}, (line) => {
       recorder.print(line, item);
     });
     const stop = token.onCancellationRequested(() => {
@@ -971,7 +991,7 @@ export class TestExplorer implements vscode.Disposable {
           program: run.test.path,
           args: [...filter, ...(results === undefined ? [] : [`--gtest_output=json:${results}`])],
           cwd: run.directory,
-          env: {},
+          env: mergeEnvironment(run.runEnvironment, {}),
         },
         chosen,
         this.platform,
@@ -1045,6 +1065,7 @@ interface ProgramRun {
   readonly list: TestList | undefined;
   readonly programItem: vscode.TestItem;
   readonly target: string | undefined;
+  readonly runEnvironment: Readonly<Record<string, string>> | undefined;
 }
 
 function snapshot(item: vscode.TestItem): TestItemSnapshot {

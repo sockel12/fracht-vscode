@@ -8,6 +8,7 @@ export function runCommand(
   command: Command,
   timeoutMilliseconds: number,
   workingDirectory?: string,
+  environment?: Readonly<Record<string, string>>,
 ): Promise<ProcessResult> {
   return new Promise((resolve) => {
     const failed = (error: { readonly code?: unknown; readonly errno?: unknown; readonly message: string }): void => {
@@ -20,7 +21,7 @@ export function runCommand(
     };
     // A program for another system makes spawn throw at once (ENOEXEC) instead of reporting later.
     try {
-      startExecFile(command, timeoutMilliseconds, workingDirectory, resolve, failed);
+      startExecFile(command, timeoutMilliseconds, workingDirectory, environment, resolve, failed);
     } catch (error) {
       failed(error instanceof Error ? error : new Error(String(error)));
     }
@@ -31,6 +32,7 @@ function startExecFile(
   command: Command,
   timeoutMilliseconds: number,
   workingDirectory: string | undefined,
+  environment: Readonly<Record<string, string>> | undefined,
   resolve: (result: ProcessResult) => void,
   failed: (error: { readonly code?: unknown; readonly errno?: unknown; readonly message: string }) => void,
 ): void {
@@ -44,6 +46,7 @@ function startExecFile(
       shell: false,
       maxBuffer: 16 * 1024 * 1024,
       ...(workingDirectory === undefined ? {} : { cwd: workingDirectory }),
+      ...(environment === undefined ? {} : { env: { ...process.env, ...environment } }),
     },
     (error, stdout, stderr) => {
       if (error === null) {

@@ -77,6 +77,15 @@ export class JsonObject {
     return value;
   }
 
+  optionalStringMap(key: string): Readonly<Record<string, string>> | undefined {
+    const value = this.fields.get(key);
+    if (value === undefined) {
+      return undefined;
+    }
+    const object = JsonObject.from(value, this.at(key));
+    return Object.fromEntries([...object.fields].map(([name, text]) => [name, asString(text, object.at(name))]));
+  }
+
   object(key: string): JsonObject {
     return JsonObject.from(this.required(key), this.at(key));
   }

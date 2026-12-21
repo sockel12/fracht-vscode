@@ -7,7 +7,8 @@
 //   slow     Slow.TakesItsTime starts a child process, writes both process ids to
 //            build/fake-gtest.json and waits to be stopped
 //   crash    Crash.Aborts prints what the real one printed before it aborted, and aborts
-// Each start is logged to FAKE_GTEST_CALLS as { program, args, cwd }.
+// Each start is logged to FAKE_GTEST_CALLS as { program, args, cwd, module }, module being the
+// variable OUR_MODULE_PATH or null.
 import { spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
 import * as path from 'node:path';
@@ -159,7 +160,10 @@ function run(program: string, args: readonly string[]): number {
   const cwd = process.cwd();
   const calls = process.env.FAKE_GTEST_CALLS;
   if (calls !== undefined && calls !== '') {
-    appendFileSync(calls, `${JSON.stringify({ program: path.basename(program), args, cwd })}\n`);
+    appendFileSync(
+      calls,
+      `${JSON.stringify({ program: path.basename(program), args, cwd, module: process.env.OUR_MODULE_PATH ?? null })}\n`,
+    );
   }
   const chosen = options(cwd);
   const output = option(args, 'gtest_output');

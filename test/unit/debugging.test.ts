@@ -7,6 +7,7 @@ import {
   DEBUGGERS,
   DEBUGGER_SEARCH,
   debugConfiguration,
+  mergeEnvironment,
   needsGdbMessage,
   noDebuggerMessage,
   readDebuggerSetting,
@@ -71,6 +72,41 @@ describe('chooseDebugger', () => {
     assert.equal(readDebuggerSetting('gdb'), 'auto');
     assert.equal(readDebuggerSetting(undefined), 'auto');
     assert.equal(readDebuggerSetting('cpptools'), 'cpptools');
+  });
+});
+
+describe('mergeEnvironment', () => {
+  test("the user's value wins over fracht's, the rest of both stays", () => {
+    assert.deepEqual(mergeEnvironment({ A: 'fracht', B: 'fracht' }, { B: 'user', C: 'user' }), {
+      A: 'fracht',
+      B: 'user',
+      C: 'user',
+    });
+  });
+
+  test('a user value that is empty still wins', () => {
+    assert.deepEqual(mergeEnvironment({ A: 'fracht' }, { A: '' }), { A: '' });
+  });
+
+  test("without fracht's variables, only the user's", () => {
+    assert.deepEqual(mergeEnvironment(undefined, { A: '1' }), { A: '1' });
+    assert.deepEqual(mergeEnvironment({}, {}), {});
+  });
+
+  test("in each debugger's form, as object or as list of names and values", () => {
+    const launch = {
+      name: 'n',
+      program: '/p',
+      args: [],
+      cwd: '/c',
+      env: mergeEnvironment({ A: 'fracht', B: 'fracht' }, { B: 'user' }),
+    };
+    assert.deepEqual(debugConfiguration(launch, 'codelldb', 'linux').env, { A: 'fracht', B: 'user' });
+    assert.deepEqual(debugConfiguration(launch, 'lldb-dap', 'darwin').env, { A: 'fracht', B: 'user' });
+    assert.deepEqual(debugConfiguration(launch, 'cpptools', 'linux').environment, [
+      { name: 'A', value: 'fracht' },
+      { name: 'B', value: 'user' },
+    ]);
   });
 });
 

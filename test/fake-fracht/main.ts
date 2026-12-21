@@ -13,7 +13,8 @@
 // `compdb` writes build/compile_commands.json, or fails while the manifest has the line
 // `fail-compdb = true` or, with `--locked`, while Fracht.lock has a line `# stale`; `clean` forgets the earlier runs (and leaves build/ to the other tests); `new` creates a package directory.
 // `metadata` describes src/main.cpp, src/bin/*.cpp and tests/ as fracht would, or fails while the
-// manifest has the line `fail-metadata = true`; `run` prints what it would run. A `test --no-run`
+// manifest has the line `fail-metadata = true`, and adds the object `run-environment` of fake-fracht.json
+// as the key of that name; `run` prints what it would run. A `test --no-run`
 // that succeeds writes the test programs that `metadata` names (see writeTestPrograms).
 import { spawn } from 'node:child_process';
 import {
@@ -369,6 +370,7 @@ function describe(cwd: string, args: readonly string[]): { metadata: object; tes
             googletest: manifest.includes('googletest'),
           },
         ];
+  const runEnvironment = field(chosenOptions(cwd), 'run-environment');
   return {
     metadata: {
       format: 1,
@@ -382,6 +384,7 @@ function describe(cwd: string, args: readonly string[]): { metadata: object; tes
       },
       programs,
       tests,
+      ...(runEnvironment === undefined ? {} : { 'run-environment': runEnvironment }),
     },
     tests,
   };
@@ -414,7 +417,7 @@ function writeTestPrograms(cwd: string, args: readonly string[]): void {
     }
     const body = test.googletest
       ? `ELECTRON_RUN_AS_NODE=1 exec ${shellWord(process.execPath)} ${shellWord(path.join(__dirname, 'googletest.js'))} "$0" "$@"`
-      : `echo "fake test program ${test.name}: checked"\nexit ${typeof exitCode === 'number' ? String(exitCode) : '0'}`;
+      : `echo "fake test program ${test.name}: checked, OUR_MODULE_PATH=\${OUR_MODULE_PATH-}"\nexit ${typeof exitCode === 'number' ? String(exitCode) : '0'}`;
     writeFileSync(test.path, `#!/bin/sh\n${body}\n`);
     chmodSync(test.path, 0o755);
   }

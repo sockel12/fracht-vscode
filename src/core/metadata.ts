@@ -10,6 +10,7 @@ export interface Metadata {
   readonly programs: readonly Program[];
   readonly tests: readonly TestProgram[];
   readonly dependencies?: readonly Dependency[];
+  readonly runEnvironment?: Readonly<Record<string, string>>;
 }
 
 export interface PackageInfo {
@@ -84,6 +85,8 @@ function readMetadata(value: unknown): Metadata {
   }
   // Absent when Fracht.lock is missing, unreadable or stale; then nothing is known about them.
   const dependencies = root.optionalArray('dependencies', readDependency);
+  // Absent before fracht 0.6.0, and when there are no variables.
+  const runEnvironment = root.optionalStringMap('run-environment');
   return {
     format,
     frachtVersion: root.string('fracht'),
@@ -92,6 +95,7 @@ function readMetadata(value: unknown): Metadata {
     programs: root.array('programs', readProgram),
     tests: root.array('tests', readTestProgram),
     ...(dependencies === undefined ? {} : { dependencies }),
+    ...(runEnvironment === undefined ? {} : { runEnvironment }),
   };
 }
 

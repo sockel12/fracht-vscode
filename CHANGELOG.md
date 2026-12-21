@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Every program the extension starts itself now gets the variables of the run
+  environment that `fracht metadata` reports under `run-environment` (the
+  `[run.env]` of the package and its dependencies, and the run environment of a
+  `[conan]` installation), as `fracht run` and `fracht test` give them: programs
+  debugged with **fracht: Debug**, a `fracht` configuration or the Testing view,
+  tests run from the Testing view, and the listing of googletest tests. A variable
+  in the `env` of your own debug configuration wins. It needs fracht 0.6.0 or
+  newer and does nothing with older versions.
+
 ## 0.1.1 - 2026-12-21
 
 - The extension now stays quiet in a workspace folder that is not a fracht
