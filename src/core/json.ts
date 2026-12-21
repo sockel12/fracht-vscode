@@ -90,6 +90,15 @@ export class JsonObject {
     return JsonObject.from(this.required(key), this.at(key));
   }
 
+  optionalObject(key: string): JsonObject | undefined {
+    const value = this.fields.get(key);
+    return value === undefined ? undefined : JsonObject.from(value, this.at(key));
+  }
+
+  has(key: string): boolean {
+    return this.fields.has(key);
+  }
+
   array<T>(key: string, read: (item: unknown, location: string) => T): readonly T[] {
     return asArray(this.required(key), this.at(key), read);
   }

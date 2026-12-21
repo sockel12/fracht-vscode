@@ -1,5 +1,5 @@
 import type { ProcessResult } from './discovery';
-import { parseMetadata, type Metadata } from './metadata';
+import { parseMetadata, parseMetadataDocument, type Metadata, type MetadataDocument } from './metadata';
 
 export type ExecutableKind = 'program' | 'test';
 
@@ -66,6 +66,22 @@ export function readMetadataResult(directory: string, result: ProcessResult): Me
     return { ok: false, message: `\`fracht metadata\` failed in ${directory}: ${reason}` };
   }
   const parsed = parseMetadata(result.stdout);
+  return parsed.ok ? parsed : { ok: false, message: `In ${directory}, ${parsed.error.message}.` };
+}
+
+export type DocumentOutcome =
+  { readonly ok: true; readonly document: MetadataDocument } | { readonly ok: false; readonly message: string };
+
+// Like readMetadataResult, for a directory that may be the top of a workspace without a package.
+export function readMetadataDocument(directory: string, result: ProcessResult): DocumentOutcome {
+  if (result.kind === 'spawn-failed') {
+    return { ok: false, message: `\`fracht metadata\` could not be started in ${directory}: ${result.message}.` };
+  }
+  if (result.exitCode !== 0) {
+    const reason = firstLines(result.stderr) ?? `it exited with code ${String(result.exitCode ?? result.signal)}`;
+    return { ok: false, message: `\`fracht metadata\` failed in ${directory}: ${reason}` };
+  }
+  const parsed = parseMetadataDocument(result.stdout);
   return parsed.ok ? parsed : { ok: false, message: `In ${directory}, ${parsed.error.message}.` };
 }
 
