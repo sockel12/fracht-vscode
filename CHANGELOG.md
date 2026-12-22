@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 - 2026-12-22
 
 - Every program the extension starts itself now gets the variables of the run
   environment that `fracht metadata` reports under `run-environment` (the
