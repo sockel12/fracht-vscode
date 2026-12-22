@@ -7,7 +7,7 @@ import {
   DEBUGGERS,
   DEBUGGER_SEARCH,
   debugConfiguration,
-  mergeEnvironment,
+  runEnvironmentFields,
   needsGdbMessage,
   noDebuggerMessage,
   readDebuggerSetting,
@@ -75,38 +75,56 @@ describe('chooseDebugger', () => {
   });
 });
 
-describe('mergeEnvironment', () => {
-  test("the user's value wins over fracht's, the rest of both stays", () => {
-    assert.deepEqual(mergeEnvironment({ A: 'fracht', B: 'fracht' }, { B: 'user', C: 'user' }), {
-      A: 'fracht',
-      B: 'user',
-      C: 'user',
+describe('runEnvironmentFields', () => {
+  test("the configuration's value wins over fracht's, the rest of both stays", () => {
+    assert.deepEqual(
+      runEnvironmentFields({ type: 'lldb', env: { B: 'user', C: 'user' } }, { A: 'fracht', B: 'fracht' }),
+      { env: { A: 'fracht', B: 'user', C: 'user' } },
+    );
+  });
+
+  test('a value of the configuration that is empty still wins', () => {
+    assert.deepEqual(runEnvironmentFields({ type: 'lldb-dap', env: { A: '' } }, { A: 'fracht' }), {
+      env: { A: '' },
     });
   });
 
-  test('a user value that is empty still wins', () => {
-    assert.deepEqual(mergeEnvironment({ A: 'fracht' }, { A: '' }), { A: '' });
+  test("fracht's values are kept as they are, with text that VS Code would substitute", () => {
+    const value = '${env:HOME}:${command:x}:${workspaceFolder}';
+    assert.deepEqual(runEnvironmentFields({ type: 'lldb' }, { A: value }), { env: { A: value } });
+    assert.deepEqual(runEnvironmentFields({ type: 'cppdbg', environment: [] }, { A: value }), {
+      environment: [{ name: 'A', value }],
+    });
   });
 
-  test("without fracht's variables, only the user's", () => {
-    assert.deepEqual(mergeEnvironment(undefined, { A: '1' }), { A: '1' });
-    assert.deepEqual(mergeEnvironment({}, {}), {});
+  test('without fracht variables nothing is added', () => {
+    assert.deepEqual(runEnvironmentFields({ type: 'lldb', env: { A: '1' } }, {}), {});
   });
 
-  test("in each debugger's form, as object or as list of names and values", () => {
-    const launch = {
-      name: 'n',
-      program: '/p',
-      args: [],
-      cwd: '/c',
-      env: mergeEnvironment({ A: 'fracht', B: 'fracht' }, { B: 'user' }),
-    };
-    assert.deepEqual(debugConfiguration(launch, 'codelldb', 'linux').env, { A: 'fracht', B: 'user' });
-    assert.deepEqual(debugConfiguration(launch, 'lldb-dap', 'darwin').env, { A: 'fracht', B: 'user' });
-    assert.deepEqual(debugConfiguration(launch, 'cpptools', 'linux').environment, [
-      { name: 'A', value: 'fracht' },
-      { name: 'B', value: 'user' },
-    ]);
+  test('a configuration without env gets fracht variables only', () => {
+    assert.deepEqual(runEnvironmentFields({ type: 'lldb' }, { A: '1' }), { env: { A: '1' } });
+  });
+
+  test('C/C++ takes a list of names and values, and its own entry of a name wins', () => {
+    assert.deepEqual(
+      runEnvironmentFields(
+        { type: 'cppdbg', environment: [{ name: 'B', value: 'user' }] },
+        { A: 'fracht', B: 'fracht' },
+      ),
+      {
+        environment: [
+          { name: 'A', value: 'fracht' },
+          { name: 'B', value: 'user' },
+        ],
+      },
+    );
+  });
+
+  test('values of a debugger configuration that are not what is expected are left alone', () => {
+    assert.deepEqual(runEnvironmentFields({ type: 'lldb', env: 'nonsense' }, { A: '1' }), { env: { A: '1' } });
+    assert.deepEqual(runEnvironmentFields({ type: 'cppdbg', environment: 'nonsense' }, { A: '1' }), {
+      environment: [{ name: 'A', value: '1' }],
+    });
   });
 });
 

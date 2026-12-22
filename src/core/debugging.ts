@@ -71,12 +71,38 @@ export type DebugConfiguration = Readonly<Record<string, unknown>> & {
   readonly name: string;
 };
 
-// The variables of `fracht metadata` under the user's own: a name that both give keeps the user's value.
-export function mergeEnvironment(
-  fracht: Readonly<Record<string, string>> | undefined,
-  user: Readonly<Record<string, string>>,
-): Readonly<Record<string, string>> {
-  return { ...fracht, ...user };
+// The field of a debug configuration that gets fracht's run environment, added after VS Code has
+// substituted its variables: the values come from manifests of dependencies and must reach the
+// program as they are. A name that the configuration has already keeps its value. Nothing is
+// returned when fracht has no variables.
+export function runEnvironmentFields(
+  configuration: Readonly<Record<string, unknown>>,
+  fracht: Readonly<Record<string, string>>,
+): Readonly<Record<string, unknown>> {
+  const entries = Object.entries(fracht);
+  if (entries.length === 0) {
+    return {};
+  }
+  if (configuration.type === DEBUGGER_INFO.cpptools.type) {
+    const environment: unknown = configuration.environment;
+    const existing: unknown[] = Array.isArray(environment) ? environment : [];
+    const own = new Set(existing.map((entry) => field(entry, 'name')));
+    return {
+      environment: [
+        ...entries.filter(([name]) => !own.has(name)).map(([name, value]) => ({ name, value })),
+        ...existing,
+      ],
+    };
+  }
+  const env = configuration.env;
+  const existing = typeof env === 'object' && env !== null && !Array.isArray(env) ? env : {};
+  return { env: { ...fracht, ...existing } };
+}
+
+function field(value: unknown, key: string): unknown {
+  return typeof value === 'object' && value !== null
+    ? new Map<string, unknown>(Object.entries(value)).get(key)
+    : undefined;
 }
 
 // Sources, for what goes where:

@@ -8,7 +8,6 @@ import {
   DEBUGGER_INFO,
   DEBUGGERS,
   foreignTargetMessage,
-  mergeEnvironment,
   needsGdbMessage,
   noDebuggerMessage,
   readDebuggerSetting,
@@ -36,6 +35,7 @@ import type { Selection } from './core/selection';
 import type { LaunchStore } from './launchStore';
 import type { Notifier } from './notifier';
 import type { PackageIndex } from './packageIndex';
+import type { RunEnvironments } from './runEnvironments';
 import { isExecutableFile, runCommand } from './process';
 import type { SelectionStore } from './selectionStore';
 import { executeAndWait, type FrachtTasks } from './tasks';
@@ -64,6 +64,7 @@ export class RunAndDebug implements vscode.Disposable, vscode.DebugConfiguration
     private readonly selections: SelectionStore,
     private readonly tasks: FrachtTasks,
     private readonly store: LaunchStore,
+    private readonly environments: RunEnvironments,
   ) {
     this.disposables.push(
       vscode.commands.registerCommand('fracht.run', (name?: unknown) => this.run(name)),
@@ -388,13 +389,13 @@ export class RunAndDebug implements vscode.Disposable, vscode.DebugConfiguration
         program: built.path,
         args: launch.args ?? this.store.args(directory, built),
         cwd: launch.cwd ?? directory,
-        env: mergeEnvironment(after?.runEnvironment, launch.env),
+        env: launch.env,
       },
       chosenDebugger,
       this.platform,
     );
     this.log.info(`Debugging with ${DEBUGGER_INFO[chosenDebugger].title}: ${JSON.stringify(resolved)}`);
-    return { ...resolved };
+    return { ...resolved, ...this.environments.reserve(after?.runEnvironment) };
   }
 
   private chooseDebugger(): Debugger | undefined {

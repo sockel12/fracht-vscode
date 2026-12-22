@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- The values of fracht's run environment (the `[run.env]` of a package and its
+  dependencies, and Conan's environment) reach a debugged program exactly as
+  `fracht run` gives them. VS Code no longer replaces `${...}` in them, so a
+  value such as `${command:...}` from a dependency runs no command and
+  `${env:...}` is not filled in. The `env` of your own `launch.json` is still
+  replaced and still wins.
+- One failed search for packages no longer stops the list of packages from being
+  updated: it is logged, the last list stays, and the next change looks again.
+- A failed refresh of `compile_commands.json` that threw instead of exiting with
+  an error is logged and shown on the status bar entry, and no longer lost.
+- The README says that, in a trusted folder, the background refresh of compile
+  commands runs the `[[generate]]` steps and, with fracht 0.7 or newer, builds
+  the programs of `[build-dependencies]`.
+
 - **F5** in a fracht package starts the program or test program that was debugged
   last in it, without asking; it asks only when there is none yet or it no longer
   exists. **fracht: Debug** still asks, the last one first, and its choice is the
