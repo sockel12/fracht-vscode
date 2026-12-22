@@ -355,7 +355,7 @@ refresh fail until you build. A failure shows as a warning on the status bar ent
 without a pop-up; the details are in the output channel `fracht`.
 
 In a folder you trust, this refresh runs in the background without a command from you (unless `fracht.compileCommands.autoRefresh` is off), and
-`fracht compdb` runs the `[[generate]]` steps of every package of the build and, with fracht 0.7
+`fracht compdb` runs the `[[generate]]` steps of every package of the build and, with fracht 0.6.1
 or newer, builds the programs of their `[build-dependencies]`. A dependency's code can run that
 way; in a folder you do not trust, nothing of it runs (see below).
 
