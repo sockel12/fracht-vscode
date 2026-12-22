@@ -204,7 +204,10 @@ part of the release yet.
 
 ## Definition of done
 
-- `npm run ci` passes, and CI is green on Ubuntu and macOS.
+- `npm run ci` passes, and CI is green. CI runs on Ubuntu. The integration tests on macOS are a
+  workflow of their own, `macos.yml`, on every push to `main` and by hand
+  (`gh workflow run macos.yml --ref <branch>`), because macOS runners are often not to be had; run
+  it for a change of what differs on macOS, and see that it passed on the commit before a release tag.
 - Every rule in the core has a unit test, every feature an integration test.
 - `README.md` describes what changed for a user.
 - `LICENSE_THIRD_PARTY.txt` is current.
