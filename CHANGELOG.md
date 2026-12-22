@@ -13,7 +13,7 @@
 - A failed refresh of `compile_commands.json` that threw instead of exiting with
   an error is logged and shown on the status bar entry, and no longer lost.
 - The README says that, in a trusted folder, the background refresh of compile
-  commands runs the `[[generate]]` steps and, with fracht 0.7 or newer, builds
+  commands runs the `[[generate]]` steps and, with fracht 0.6.1 or newer, builds
   the programs of `[build-dependencies]`.
 
 - **F5** in a fracht package starts the program or test program that was debugged
