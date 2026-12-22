@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import type { MetadataDocument, WorkspaceInfo } from './metadata';
 import { isInside } from './packages';
+import type { Version } from './version';
 
 export interface Workspace extends WorkspaceInfo {
   // The top has no [package]: it is not a package, and has no programs or tests of its own.
@@ -9,6 +10,31 @@ export interface Workspace extends WorkspaceInfo {
 
 export function declaresWorkspace(manifestText: string): boolean {
   return /^[ \t]*\[workspace(\.[^\]\n]*)?\]/m.test(manifestText);
+}
+
+export const WORKSPACES_MINIMUM_VERSION: Version = { major: 0, minor: 6, patch: 0, preRelease: [] };
+
+// A member that takes a value from the top, such as `version = { workspace = true }`.
+export function usesWorkspaceValue(manifestText: string): boolean {
+  return /^[^#\n]*\bworkspace[ \t]*=[ \t]*true\b/m.test(manifestText);
+}
+
+// For a manifest that `fracht metadata` failed on: whether the cause is that this fracht does not
+// know workspaces. Only the numbers before any pre-release part count, so that 0.6.0-rc.1 does not
+// bring the hint.
+export function workspaceNeedsNewerFracht(version: Version | undefined, manifestText: string | undefined): boolean {
+  if (version === undefined || manifestText === undefined) {
+    return false;
+  }
+  const { major, minor, patch } = version;
+  const needed = WORKSPACES_MINIMUM_VERSION;
+  const older =
+    major !== needed.major
+      ? major < needed.major
+      : minor !== needed.minor
+        ? minor < needed.minor
+        : patch < needed.patch;
+  return older && (declaresWorkspace(manifestText) || usesWorkspaceValue(manifestText));
 }
 
 // Cargo's rule: the nearest Fracht.toml with [workspace] in the directories above.

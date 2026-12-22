@@ -20,6 +20,10 @@
   fracht writes the one file of the workspace. A change of the top `Fracht.toml`
   refreshes the members. Nothing changes with older fracht versions or without a
   workspace. See the README section "Workspaces".
+- A folder that uses a workspace, opened with a fracht older than 0.6.0, now gets
+  one message per session that says workspaces need fracht 0.6.0 or newer and
+  which version was found. Before, only the status bar and the Testing view
+  showed errors, without a reason.
 
 ## 0.1.1 - 2026-12-21
 

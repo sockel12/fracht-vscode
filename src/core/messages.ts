@@ -1,6 +1,7 @@
 import { describeCommand } from './command';
 import { versionCommand, type FrachtStatus } from './discovery';
-import { formatVersion, MINIMUM_VERSION } from './version';
+import { formatVersion, MINIMUM_VERSION, type Version } from './version';
+import { WORKSPACES_MINIMUM_VERSION } from './workspaces';
 
 export const INSTALLATION_URL = 'https://sockel12.github.io/fracht/getting-started/installation.html';
 
@@ -81,5 +82,13 @@ export function serverStartFailedMessage(program: string, reason: string): UserM
     severity: 'error',
     text: `The fracht language server (\`${program} lsp\`) could not be started: ${reason}. Its output is in the output channel fracht.`,
     actions: ['show-output', 'restart-server'],
+  };
+}
+
+export function workspaceNeedsNewerFrachtMessage(found: Version, program: string): UserMessage {
+  return {
+    severity: 'warning',
+    text: `This folder uses a fracht workspace, which needs fracht ${formatVersion(WORKSPACES_MINIMUM_VERSION)} or newer. fracht ${formatVersion(found)} (${program}) was found, which cannot read the Fracht.toml of a workspace. Update fracht, or set fracht.path to a newer one.`,
+    actions: ['installation', 'open-setting'],
   };
 }

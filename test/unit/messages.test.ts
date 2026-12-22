@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { FrachtStatus } from '../../src/core/discovery';
-import { serverGaveUpMessage, serverStartFailedMessage, statusMessage } from '../../src/core/messages';
+import {
+  serverGaveUpMessage,
+  serverStartFailedMessage,
+  statusMessage,
+  workspaceNeedsNewerFrachtMessage,
+} from '../../src/core/messages';
 
 const v = (major: number, minor: number, patch: number) => ({ major, minor, patch, preRelease: [] });
 
@@ -87,4 +92,14 @@ test('the start failure names the command and the reason', () => {
     serverStartFailedMessage('/x/fracht', 'spawn EACCES').text,
     /\(`\/x\/fracht lsp`\) could not be started: spawn EACCES\./,
   );
+});
+
+test('the workspace message names the needed version and the version found', () => {
+  const message = workspaceNeedsNewerFrachtMessage(v(0, 5, 0), '/usr/bin/fracht');
+  assert.equal(
+    message.text,
+    'This folder uses a fracht workspace, which needs fracht 0.6.0 or newer. fracht 0.5.0 (/usr/bin/fracht) was found, which cannot read the Fracht.toml of a workspace. Update fracht, or set fracht.path to a newer one.',
+  );
+  assert.deepEqual(message.actions, ['installation', 'open-setting']);
+  assert.equal(message.severity, 'warning');
 });

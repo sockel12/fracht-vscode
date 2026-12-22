@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { workspaceNeedsNewerFrachtMessage } from './core/messages';
 import { isInside, MANIFEST, packageOf, workspacePackages } from './core/packages';
 import { readMetadataDocument } from './core/programs';
 import {
@@ -10,10 +11,13 @@ import {
   packageLists,
   selectionDirectory,
   topAbove,
+  workspaceNeedsNewerFracht,
   workspaceOf,
   type Workspace,
 } from './core/workspaces';
+import type { Notifier } from './notifier';
 import { runCommand } from './process';
+import type { Version } from './core/version';
 
 const METADATA_TIMEOUT_MILLISECONDS = 60_000;
 
@@ -43,7 +47,9 @@ export class PackageIndex implements vscode.Disposable {
 
   constructor(
     private readonly log: vscode.LogOutputChannel,
+    private readonly notifier: Notifier,
     private readonly program: () => string | undefined,
+    private readonly version: () => Version | undefined,
   ) {
     const watcher = vscode.workspace.createFileSystemWatcher(`**/${MANIFEST}`);
     // A folder that is moved in or deleted as a whole may be reported alone, without the
@@ -177,6 +183,10 @@ export class PackageIndex implements vscode.Disposable {
         );
         if (!outcome.ok) {
           this.log.warn(`${outcome.message}\nThe members of the workspace in ${top} are not known.`);
+          const version = this.version();
+          if (version !== undefined && workspaceNeedsNewerFracht(version, readManifest(top))) {
+            this.notifier.showOnce(workspaceNeedsNewerFrachtMessage(version, program));
+          }
           return undefined;
         }
         return workspaceOf(outcome.document);

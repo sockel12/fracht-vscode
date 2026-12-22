@@ -148,6 +148,18 @@ configurations.push({
   launchArgs: profile('workspaces', join(profiles, 'workspaces-extensions')),
 });
 
+// The same workspace with fracht 0.5.0, which does not know workspaces.
+const oldWorkspacesPath = join(scratch, 'path-0.5.0');
+writeFakeFracht(oldWorkspacesPath, { version: '0.5.0' });
+configurations.push({
+  ...common,
+  label: 'workspaces-old-fracht',
+  files: 'out/test/workspaces-old-fracht/**/*.test.js',
+  workspaceFolder: virtualWorkspace('workspaces-old-fracht'),
+  env: { ...environment('workspaces-old-fracht'), PATH: `${oldWorkspacesPath}${delimiter}${process.env.PATH ?? ''}` },
+  launchArgs: profile('workspaces-old-fracht', join(profiles, 'workspaces-old-fracht-extensions')),
+});
+
 // Even Better TOML is installed by many users; this run checks that the two get along.
 // The newest release of it may need a newer VS Code than the oldest one this extension supports.
 if (version === 'stable') {
