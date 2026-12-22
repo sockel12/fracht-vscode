@@ -153,11 +153,11 @@ const oldWorkspacesPath = join(scratch, 'path-0.5.0');
 writeFakeFracht(oldWorkspacesPath, { version: '0.5.0' });
 configurations.push({
   ...common,
-  label: 'workspaces-old-fracht',
-  files: 'out/test/workspaces-old-fracht/**/*.test.js',
-  workspaceFolder: virtualWorkspace('workspaces-old-fracht'),
-  env: { ...environment('workspaces-old-fracht'), PATH: `${oldWorkspacesPath}${delimiter}${process.env.PATH ?? ''}` },
-  launchArgs: profile('workspaces-old-fracht', join(profiles, 'workspaces-old-fracht-extensions')),
+  label: 'old-workspaces',
+  files: 'out/test/old-workspaces/**/*.test.js',
+  workspaceFolder: virtualWorkspace('old-workspaces'),
+  env: { ...environment('old-workspaces'), PATH: `${oldWorkspacesPath}${delimiter}${process.env.PATH ?? ''}` },
+  launchArgs: profile('old-workspaces', join(profiles, 'old-workspaces-extensions')),
 });
 
 // Even Better TOML is installed by many users; this run checks that the two get along.
