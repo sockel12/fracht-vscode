@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { workspaceNeedsNewerFrachtMessage } from './core/messages';
 import { isInside, MANIFEST, packageOf, workspacePackages } from './core/packages';
+import { SerialQueue } from './core/serialQueue';
 import { readMetadataDocument } from './core/programs';
 import {
   compileCommandsFile,
@@ -21,6 +22,10 @@ import type { Version } from './core/version';
 
 const METADATA_TIMEOUT_MILLISECONDS = 60_000;
 
+function describeError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 function readManifest(directory: string): string | undefined {
   try {
     return readFileSync(path.join(directory, MANIFEST), 'utf8');
@@ -37,6 +42,11 @@ export class PackageIndex implements vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<void>();
   private readonly manifestChanged = new vscode.EventEmitter<vscode.Uri>();
   private readonly disposables: { dispose(): unknown }[] = [];
+  private readonly queue = new SerialQueue((error) => {
+    this.log.error(
+      `Looking for packages failed: ${describeError(error)}\nThe packages found before stay; the next change looks again.`,
+    );
+  });
   private scanning: Promise<void> = Promise.resolve();
   private signature = '';
 
@@ -133,7 +143,7 @@ export class PackageIndex implements vscode.Disposable {
   }
 
   scan(): Promise<void> {
-    this.scanning = this.scanning.then(async () => {
+    this.scanning = this.queue.run(async () => {
       const manifests = await vscode.workspace.findFiles(`**/${MANIFEST}`, '**/{node_modules,.git}/**');
       const roots = (vscode.workspace.workspaceFolders ?? [])
         .filter((folder) => folder.uri.scheme === 'file')
@@ -146,7 +156,6 @@ export class PackageIndex implements vscode.Disposable {
       const lists = packageLists(candidates, workspaces, roots);
       const signature = JSON.stringify([lists, workspaces]);
       if (signature !== this.signature) {
-        this.signature = signature;
         this.directories = [...lists.packages];
         this.targetDirectories = [...lists.targets];
         this.known = workspaces;
@@ -154,6 +163,7 @@ export class PackageIndex implements vscode.Disposable {
           `Packages: ${lists.targets.length === 0 ? 'none' : lists.targets.join(', ')}${workspaces.length === 0 ? '' : `; workspaces: ${describeWorkspaces(workspaces)}`}`,
         );
         await vscode.commands.executeCommand('setContext', 'fracht.hasPackage', lists.targets.length > 0);
+        this.signature = signature;
         this.changed.fire();
       }
     });
