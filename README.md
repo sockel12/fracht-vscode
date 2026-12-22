@@ -230,9 +230,11 @@ This needs fracht 0.6.0 or newer; with an older fracht, with no variables, or wh
 fracht could not read the dependencies (it then reports the package's own `[run.env]`
 only), nothing is added.
 
-VS Code replaces `${workspaceFolder}`, `${env:NAME}` and similar variables in every value of a
-debug configuration, after fracht's variables are added, so a value that contains such text
-is not passed literally to a debugger.
+fracht's values reach the program exactly as `fracht run` gives them: the extension adds them
+after VS Code has replaced variables such as `${workspaceFolder}` and `${env:NAME}` in the debug
+configuration, so a value that contains such text, from the `[run.env]` of a dependency for
+example, is not replaced, and `${command:...}` in it runs nothing. The variables you write under
+`env` in your own `launch.json` configuration are replaced by VS Code as usual.
 
 A program built for another target is not debugged: it runs on a machine of that
 target. The release profile builds without debug information unless the
@@ -352,6 +354,11 @@ brings both up to date. It never downloads anything for this: a dependency that 
 refresh fail until you build. A failure shows as a warning on the status bar entry,
 without a pop-up; the details are in the output channel `fracht`.
 
+In a folder you trust, this refresh runs in the background without a command from you (unless `fracht.compileCommands.autoRefresh` is off), and
+`fracht compdb` runs the `[[generate]]` steps of every package of the build and, with fracht 0.7
+or newer, builds the programs of their `[build-dependencies]`. A dependency's code can run that
+way; in a folder you do not trust, nothing of it runs (see below).
+
 clangd finds `build/compile_commands.json` by itself. When the Microsoft C/C++
 extension is installed and its setting `C_Cpp.default.compileCommands` points
 elsewhere, the extension offers once to set it for the workspace folder.
@@ -388,8 +395,8 @@ The extension sends nothing anywhere: no telemetry, no update checks.
 
 ## Workspaces you do not trust
 
-A build compiles the workspace's code, may run CMake projects of its
-dependencies, and may download what its manifest names. In a workspace you have
+A build compiles the workspace's code, runs the `[[generate]]` steps of its packages, may run CMake
+projects of its dependencies, and may download what its manifest names. In a workspace you have
 not trusted, the extension therefore runs no fracht command, offers no task, runs
 and debugs no program and does not refresh compile commands; the commands are hidden and the status bar
 entry is not shown. The Testing view shows a single item, _fracht tests_, with
