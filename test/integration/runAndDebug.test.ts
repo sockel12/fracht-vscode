@@ -383,6 +383,32 @@ suite('debug', () => {
     });
   }
 
+  for (const chosen of ['codelldb', 'lldb-dap', 'cpptools']) {
+    test(`${chosen} gets values of the run environment that contain \${...} as they are, and substitutes the user's own`, async () => {
+      await setDebugger(chosen);
+      const literal = '${env:HOME}:${command:fracht.test.nothing}:${config:editor.fontSize}';
+      writeFileSync(
+        path.join(root(), 'fake-fracht.json'),
+        JSON.stringify({ 'run-environment': { FROM_DEPENDENCY: literal, SHARED: literal } }),
+      );
+      const before = sessions().length;
+      const started = await withGdb(true, () =>
+        vscode.debug.startDebugging(vscode.workspace.workspaceFolders?.[0], {
+          type: 'fracht',
+          request: 'launch',
+          name: 'with placeholders',
+          program: 'hello',
+          env: { MINE: '${workspaceFolder}/x', SHARED: 'mine:${workspaceFolder}' },
+        }),
+      );
+      assert.equal(started, true);
+      const seen = variablesOf(await nextSession(before));
+      assert.equal(seen.FROM_DEPENDENCY, literal);
+      assert.equal(seen.MINE, `${root()}/x`);
+      assert.equal(seen.SHARED, `mine:${root()}`);
+    });
+  }
+
   test('metadata without run-environment changes nothing', async () => {
     await setDebugger('codelldb');
     const before = sessions().length;

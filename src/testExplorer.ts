@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { describeCommand } from './core/command';
-import { debugConfiguration, foreignTargetMessage, mergeEnvironment } from './core/debugging';
+import { debugConfiguration, foreignTargetMessage } from './core/debugging';
 import { metadataArgs, readTaskDefinition, testBuildStep } from './core/frachtCommands';
 import { filterRuns } from './core/googletestFilter';
 import { allCases, fullName, isDisabled, type TestCase, type TestList } from './core/googletestList';
@@ -29,6 +29,7 @@ import { chooseCases, parseTestId, testId, type ProgramChoice, type TestNode } f
 import type { Notifier } from './notifier';
 import type { PackageIndex } from './packageIndex';
 import { runCommand } from './process';
+import type { RunEnvironments } from './runEnvironments';
 import { chooseInstalledDebugger, currentPlatform } from './runAndDebug';
 import type { SelectionStore } from './selectionStore';
 import { executeAndWait, type FrachtTasks } from './tasks';
@@ -224,6 +225,7 @@ export class TestExplorer implements vscode.Disposable {
     private readonly packages: PackageIndex,
     private readonly selections: SelectionStore,
     private readonly tasks: FrachtTasks,
+    private readonly environments: RunEnvironments,
   ) {
     this.controller = vscode.tests.createTestController('fracht', 'fracht');
     this.controller.resolveHandler = (item) => this.resolve(item);
@@ -991,12 +993,13 @@ export class TestExplorer implements vscode.Disposable {
           program: run.test.path,
           args: [...filter, ...(results === undefined ? [] : [`--gtest_output=json:${results}`])],
           cwd: run.directory,
-          env: mergeEnvironment(run.runEnvironment, {}),
+          env: {},
         },
         chosen,
         this.platform,
       ),
       [SESSION_MARKER]: marker,
+      ...this.environments.reserve(run.runEnvironment),
     };
     this.log.info(`Debugging tests: ${JSON.stringify(configuration)}`);
     items.forEach((item) => {

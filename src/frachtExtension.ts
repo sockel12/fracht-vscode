@@ -19,6 +19,7 @@ import { MessageTasks } from './messageTasks';
 import { LaunchStore } from './launchStore';
 import { PackageIndex } from './packageIndex';
 import { RunAndDebug } from './runAndDebug';
+import { RunEnvironments } from './runEnvironments';
 import { SelectionStatus } from './selectionStatus';
 import { SelectionStore } from './selectionStore';
 import { TestExplorer, type TestsApi } from './testExplorer';
@@ -120,6 +121,7 @@ export class FrachtExtension implements vscode.Disposable {
       selections,
       tasks,
     );
+    const environments = new RunEnvironments();
     const runAndDebug = new RunAndDebug(
       this.log,
       this.notifier,
@@ -131,8 +133,9 @@ export class FrachtExtension implements vscode.Disposable {
       selections,
       tasks,
       new LaunchStore(workspaceState),
+      environments,
     );
-    this.tests = new TestExplorer(this.log, this.notifier, program, this.packages, selections, tasks);
+    this.tests = new TestExplorer(this.log, this.notifier, program, this.packages, selections, tasks, environments);
 
     this.disposables.push(
       this.log,
@@ -145,6 +148,7 @@ export class FrachtExtension implements vscode.Disposable {
       problems,
       this.messageTasks,
       this.commands,
+      environments,
       runAndDebug,
       this.tests,
       vscode.tasks.registerTaskProvider(TASK_TYPE, tasks),

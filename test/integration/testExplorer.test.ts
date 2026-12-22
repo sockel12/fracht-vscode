@@ -239,6 +239,19 @@ suite('test explorer', () => {
     assert.ok(programCalls(before).some((args) => args[0] === '--gtest_list_tests'));
   });
 
+  test('a test run from the Testing view gets values of the run environment that contain ${...} as they are', async () => {
+    const literal = '${env:HOME}:${command:fracht.test.nothing}:${config:editor.fontSize}';
+    options({ 'run-environment': { OUR_MODULE_PATH: literal } });
+    await tests.refresh();
+    const before = calls(TEST_PROGRAM_CALLS).length;
+    await tests.run([testId(caseNode('Greeting', 'SaysHello'))], 'run').done;
+    const seen = calls(TEST_PROGRAM_CALLS)
+      .slice(before)
+      .map((call) => ('module' in call ? call.module : undefined));
+    assert.ok(seen.length >= 2);
+    assert.ok(seen.every((value) => value === literal));
+  });
+
   test('Run All of the Testing view runs each test program whole', async () => {
     const before = tests.runs().length;
     const programsBefore = calls(TEST_PROGRAM_CALLS).length;
@@ -351,6 +364,27 @@ suite('test explorer', () => {
       }
     });
   }
+
+  test('a test debugged gets values of the run environment that contain ${...} as they are', async function () {
+    if (DEBUGGERS !== 'stand-ins') {
+      this.skip();
+    }
+    const literal = '${env:HOME}:${command:fracht.test.nothing}:${config:editor.fontSize}';
+    await vscode.workspace
+      .getConfiguration('fracht')
+      .update('debug.debugger', 'codelldb', vscode.ConfigurationTarget.Global);
+    try {
+      options({ 'run-environment': { OUR_MODULE_PATH: literal } });
+      const before = sessions().length;
+      await tests.run([testId(caseNode('Greeting', 'SaysHello'))], 'debug').done;
+      const session = await waitFor('the stand-in debugger', () => sessions()[before]);
+      assert.deepEqual(variablesOf(session), { OUR_MODULE_PATH: literal });
+    } finally {
+      await vscode.workspace
+        .getConfiguration('fracht')
+        .update('debug.debugger', undefined, vscode.ConfigurationTarget.Global);
+    }
+  });
 
   test('a test debugged without run-environment in the metadata gets no variables', async function () {
     if (DEBUGGERS !== 'stand-ins') {
