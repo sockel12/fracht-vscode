@@ -34,6 +34,23 @@ export function orderByLast<T extends Pick<Executable, 'kind' | 'name'>>(
   return chosen === undefined ? [...items] : [chosen, ...items.filter((_, other) => other !== index)];
 }
 
+export type ProgramDecision = { readonly kind: 'start'; readonly executable: Executable } | { readonly kind: 'ask' };
+
+// F5 (`ask` false) starts the last one when it still exists; the command (`ask` true) always asks,
+// so that one can switch. With one candidate there is nothing to choose.
+export function decideProgram(
+  candidates: readonly Executable[],
+  last: string | undefined,
+  ask: boolean,
+): ProgramDecision {
+  const [only] = candidates;
+  if (candidates.length === 1 && only !== undefined) {
+    return { kind: 'start', executable: only };
+  }
+  const remembered = ask ? undefined : candidates.find((candidate) => executableKey(candidate) === last);
+  return remembered === undefined ? { kind: 'ask' } : { kind: 'start', executable: remembered };
+}
+
 // In fracht's words, from `fracht run` and `fracht test`.
 export function noProgramMessage(packageName: string): string {
   return `package \`${packageName}\` has no program to run: add src/main.cpp or src/bin/<name>.cpp to get one; Fracht.toml needs no change.`;

@@ -124,6 +124,7 @@ export interface FrachtLaunch {
   readonly name?: string;
   readonly program?: string;
   readonly test: boolean;
+  readonly ask: boolean;
   readonly args?: readonly string[];
   readonly cwd?: string;
   readonly env: Readonly<Record<string, string>>;
@@ -151,6 +152,7 @@ export function readFrachtLaunch(value: unknown): FrachtLaunchResult {
   };
   try {
     const test = fields.get('test') ?? false;
+    const ask = fields.get('ask') === true;
     const args = fields.get('args');
     const env = fields.get('env');
     const profile = fields.get('profile');
@@ -187,6 +189,7 @@ export function readFrachtLaunch(value: unknown): FrachtLaunchResult {
         ...text('cwd'),
         ...text('package'),
         test: test === true,
+        ask,
         env: Object.fromEntries(variables.filter((entry): entry is [string, string] => typeof entry[1] === 'string')),
         ...(typeof target === 'string' ? { target: target.trim() } : {}),
         ...(Array.isArray(args) ? { args: args.filter((arg): arg is string => typeof arg === 'string') } : {}),

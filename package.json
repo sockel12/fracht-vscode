@@ -424,14 +424,15 @@
         "label": "fracht",
         "languages": [
           "cpp",
-          "c"
+          "c",
+          "fracht-toml"
         ],
         "configurationAttributes": {
           "launch": {
             "properties": {
               "program": {
                 "type": "string",
-                "description": "The name of the program (as fracht run --bin takes it) or, with \"test\", of the test program (as fracht test --test takes it). Leave it out to be asked."
+                "description": "The name of the program (as fracht run --bin takes it) or, with \"test\", of the test program (as fracht test --test takes it). Leave it out to debug the program last debugged in the package, or to be asked if there is none."
               },
               "test": {
                 "type": "boolean",
