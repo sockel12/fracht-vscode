@@ -32,19 +32,13 @@ jobs:
       - run: npm run test:unit
 
   integration:
-    name: Integration tests (${{ matrix.os }}, VS Code ${{ matrix.vscode }})
+    name: Integration tests (ubuntu-latest, VS Code ${{ matrix.vscode }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
-        vscode: [stable]
-        include:
-          # The oldest version that package.json allows in engines.vscode.
-          - os: ubuntu-latest
-            vscode: 1.91.0
-          - os: macos-latest
-            vscode: 1.91.0
-    runs-on: ${{ matrix.os }}
+        # 1.91.0 is the oldest version that package.json allows in engines.vscode.
+        vscode: [stable, 1.91.0]
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
       FRACHT_VSCODE_VERSION: ${{ matrix.vscode }}
@@ -56,11 +50,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Run the integration tests
-        if: runner.os == 'Linux'
         run: xvfb-run --auto-servernum npm run test:integration
-      - name: Run the integration tests
-        if: runner.os != 'Linux'
-        run: npm run test:integration
 
   package:
     name: Package

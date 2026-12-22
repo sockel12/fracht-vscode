@@ -1,0 +1,37 @@
+name: macOS
+
+# Apart from CI, because a macOS runner is often not to be had: a job that is cancelled for want of
+# one must not make the checks of a pull request, of `main` or of a release fail.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  integration:
+    name: Integration tests (macos-latest, VS Code ${{ matrix.vscode }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # 1.91.0 is the oldest version that package.json allows in engines.vscode.
+        vscode: [stable, 1.91.0]
+    runs-on: macos-latest
+    timeout-minutes: 20
+    env:
+      FRACHT_VSCODE_VERSION: ${{ matrix.vscode }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Run the integration tests
+        run: npm run test:integration
