@@ -7,7 +7,12 @@ export class SelectionStore implements vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<string>();
   readonly onDidChange = this.changed.event;
 
-  constructor(private readonly state: vscode.Memento) {}
+  // `keyOf` maps a package to the directory whose selection it uses: in a workspace, profile and target
+  // are those of the one build/.
+  constructor(
+    private readonly state: vscode.Memento,
+    private readonly keyOf: (packageDirectory: string) => string = (directory) => directory,
+  ) {}
 
   get(packageDirectory: string): Selection {
     return readSelection(this.state.get<unknown>(this.key(packageDirectory)));
@@ -30,6 +35,6 @@ export class SelectionStore implements vscode.Disposable {
   }
 
   private key(packageDirectory: string): string {
-    return `fracht.selection:${packageDirectory}`;
+    return `fracht.selection:${this.keyOf(packageDirectory)}`;
   }
 }

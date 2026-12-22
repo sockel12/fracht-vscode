@@ -50,7 +50,7 @@ export class BuildProblems implements vscode.Disposable {
       build: vscode.languages.createDiagnosticCollection('fracht-build'),
       lint: vscode.languages.createDiagnosticCollection('fracht-lint'),
     };
-    this.knownPackages = packages.packages;
+    this.knownPackages = packages.targets;
     this.disposables.push(
       this.collections.build,
       this.collections.lint,
@@ -76,7 +76,7 @@ export class BuildProblems implements vscode.Disposable {
 
   // A package that is gone, or whose workspace folder was closed, leaves no problems behind.
   private packagesChanged(): void {
-    const current = this.packages.packages;
+    const current = this.packages.targets;
     if (current === this.knownPackages) {
       return;
     }

@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 
 const require = createRequire(import.meta.url);
 const { writeFakeFracht, writeLauncherFor } = require('./out/test/fake-fracht/launcher.js');
@@ -61,6 +61,30 @@ function manifestOnlyWorkspace(name, directory) {
   return folder;
 }
 
+// A workspace as of fracht 0.6.0: a top without [package], one member below it and one two
+// levels down, and an excluded package that is a package of its own.
+function virtualWorkspace(name) {
+  const top = join(scratch, `${name}-workspace`);
+  const files = {
+    'Fracht.toml':
+      '[workspace]\nmembers = ["app", "libs/*"]\nexclude = ["libs/old"]\n\n[workspace.package]\nversion = "0.2.0"\n',
+    'app/Fracht.toml': '[package]\nname = "app"\nversion = { workspace = true }\n',
+    'app/src/main.cpp': 'int main() { return 0; }\n',
+    'app/tests/app_test.cpp': 'int main() { return 0; }\n',
+    'libs/core/Fracht.toml': '[package]\nname = "core"\nversion = { workspace = true }\n',
+    'libs/core/src/lib.cpp': 'int core() { return 1; }\n',
+    'libs/core/src/bin/tool.cpp': 'int main() { return 0; }\n',
+    'libs/core/tests/core_test.cpp': 'int main() { return 0; }\n',
+    'libs/old/Fracht.toml': '[package]\nname = "old"\n',
+    'libs/old/src/main.cpp': 'int main() { return 0; }\n',
+  };
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(top, file)), { recursive: true });
+    writeFileSync(join(top, file), text);
+  }
+  return top;
+}
+
 // Stand-ins for the three debugger extensions, under their ids; see test/stand-in-debugger.
 const standIns = [
   ['vadimcn.vscode-lldb', 'lldb'],
@@ -111,6 +135,18 @@ for (const [name, directory] of [
     launchArgs: profile(name, join(profiles, `${name}-extensions`)),
   });
 }
+
+// fracht 0.6.0 and its workspaces.
+const workspacesPath = join(scratch, 'path-0.6.0');
+writeFakeFracht(workspacesPath, { version: '0.6.0' });
+configurations.push({
+  ...common,
+  label: 'workspaces',
+  files: 'out/test/workspaces/**/*.test.js',
+  workspaceFolder: virtualWorkspace('workspaces'),
+  env: { ...environment('workspaces'), PATH: `${workspacesPath}${delimiter}${process.env.PATH ?? ''}` },
+  launchArgs: profile('workspaces', join(profiles, 'workspaces-extensions')),
+});
 
 // Even Better TOML is installed by many users; this run checks that the two get along.
 // The newest release of it may need a newer VS Code than the oldest one this extension supports.

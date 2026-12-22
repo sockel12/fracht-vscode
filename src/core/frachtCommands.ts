@@ -61,6 +61,11 @@ const INFO: Record<FrachtCommand, TaskCommandInfo> = {
   run: { label: 'run', args: ['run'], profile: true, target: true },
 };
 
+// In a workspace, these act on one member; the others on every member of the directory they run in.
+export function actsOnOneMember(command: FrachtCommand): boolean {
+  return command === 'add' || command === 'remove' || command === 'package';
+}
+
 export function isFrachtCommand(value: unknown): value is FrachtCommand {
   return (
     typeof value === 'string' &&

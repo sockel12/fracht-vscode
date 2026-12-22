@@ -16,10 +16,6 @@ const SETTING = 'compileCommands.autoRefresh';
 const CPPTOOLS = 'ms-vscode.cpptools';
 const CPPTOOLS_NEVER_KEY = 'fracht.cpptools.never';
 
-export function compileCommandsFile(packageDirectory: string): string {
-  return path.join(packageDirectory, 'build', 'compile_commands.json');
-}
-
 export interface CompileCommandsState {
   readonly runs: number;
   readonly failures: ReadonlyMap<string, string>;
@@ -28,6 +24,7 @@ export interface CompileCommandsState {
 export class CompileCommands implements vscode.Disposable {
   private readonly scheduler: RefreshScheduler<NodeJS.Timeout>;
   private readonly failures = new Map<string, string>();
+  private readonly requested = new Set<string>();
   private readonly changed = new vscode.EventEmitter<void>();
   private readonly disposables: { dispose(): unknown }[] = [];
   private runs = 0;
@@ -83,14 +80,16 @@ export class CompileCommands implements vscode.Disposable {
   }
 
   failureOf(directory: string): string | undefined {
-    return this.failures.get(directory);
+    return this.failures.get(this.packages.compileCommandsUnit(directory));
   }
 
-  // Once for each package that has no compile_commands.json yet.
+  // Once for each package or workspace that has no compile_commands.json yet.
   refreshMissing(): void {
-    for (const directory of this.packages.packages) {
-      if (!existsSync(compileCommandsFile(directory))) {
-        this.request(directory);
+    for (const directory of new Set(this.packages.targets.map((target) => this.packages.compileCommandsUnit(target)))) {
+      if (!existsSync(this.packages.compileCommandsFile(directory))) {
+        if (!this.requested.has(directory)) {
+          this.request(directory);
+        }
       } else {
         void this.offerCpptools(directory);
       }
@@ -108,19 +107,30 @@ export class CompileCommands implements vscode.Disposable {
     if (uri.scheme !== 'file') {
       return;
     }
-    const directory = affectsCompileCommands(uri.fsPath, this.packages.packages);
+    const directory = affectsCompileCommands(uri.fsPath, this.packages.targets);
     if (directory !== undefined) {
       this.request(directory);
     }
   }
 
+  // One file for a workspace: the requests of its members and of its top are one.
   private request(directory: string): void {
-    if (this.enabledFor(directory)) {
-      this.scheduler.request(directory);
+    const unit = this.packages.compileCommandsUnit(directory);
+    if (this.enabledFor(unit)) {
+      this.requested.add(unit);
+      this.scheduler.request(unit);
     }
   }
 
   private async refresh(directory: string): Promise<void> {
+    try {
+      await this.refreshNow(directory);
+    } finally {
+      this.requested.delete(directory);
+    }
+  }
+
+  private async refreshNow(directory: string): Promise<void> {
     const program = this.program();
     if (program === undefined || !this.enabledFor(directory)) {
       return;
@@ -152,8 +162,14 @@ export class CompileCommands implements vscode.Disposable {
     if (this.workspaceState.get<unknown>(CPPTOOLS_NEVER_KEY) === true) {
       return;
     }
-    const file = compileCommandsFile(directory);
-    const folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(directory));
+    const file = this.packages.compileCommandsFile(directory);
+    const inside = [
+      directory,
+      ...this.packages.targets.filter((target) => this.packages.compileCommandsUnit(target) === directory),
+    ];
+    const folder = inside
+      .map((candidate) => vscode.workspace.getWorkspaceFolder(vscode.Uri.file(candidate)))
+      .find((candidate) => candidate !== undefined);
     if (folder === undefined || !existsSync(file)) {
       return;
     }

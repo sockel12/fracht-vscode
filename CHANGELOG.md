@@ -10,6 +10,16 @@
   tests run from the Testing view, and the listing of googletest tests. A variable
   in the `env` of your own debug configuration wins. It needs fracht 0.6.0 or
   newer and does nothing with older versions.
+- fracht workspaces (a `Fracht.toml` with `[workspace]`, fracht 0.6.0 or newer):
+  the members are the ones `fracht metadata` reports, at any depth, and a top
+  without `[package]` is shown as a workspace instead of an error. Each member has
+  its programs, tests, tasks and dependency tree as a package has; the top is one
+  more entry in the package picker and the task list, where build, test, format
+  and lint act on every member. Profile and target are chosen once for the
+  workspace, and `compile_commands.json` is refreshed once, at the top, where
+  fracht writes the one file of the workspace. A change of the top `Fracht.toml`
+  refreshes the members. Nothing changes with older fracht versions or without a
+  workspace. See the README section "Workspaces".
 
 ## 0.1.1 - 2026-12-21
 

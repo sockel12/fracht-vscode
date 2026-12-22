@@ -43,17 +43,18 @@ export class SelectionStatus implements vscode.Disposable {
   }
 
   update(): void {
-    const directory = this.packages.current ?? this.packages.packages[0];
+    const directory = this.packages.current ?? this.packages.targets[0];
     if (!vscode.workspace.isTrusted || directory === undefined) {
       this.item.hide();
       return;
     }
     const selection = describeSelection(this.selections.get(directory));
-    const name = this.packages.packages.length > 1 ? `${path.basename(directory)}: ` : '';
+    const shown = this.packages.selectionDirectory(directory);
+    const name = this.packages.targets.length > 1 ? `${path.basename(shown)}: ` : '';
     const failure = this.compileCommands.failureOf(directory);
     this.item.text = `${failure === undefined ? '$(tools)' : '$(warning)'} ${name}${selection}`;
     const tooltip = new vscode.MarkdownString(
-      `fracht builds ${name === '' ? 'the package' : `\`${path.basename(directory)}\``} with the profile and target shown. Click to change them.`,
+      `fracht builds ${this.packages.isWorkspaceTop(shown) ? 'the workspace' : 'the package'}${name === '' ? '' : ` \`${path.basename(shown)}\``} with the profile and target shown. Click to change them.`,
     );
     if (failure !== undefined) {
       tooltip.appendMarkdown('\n\n');

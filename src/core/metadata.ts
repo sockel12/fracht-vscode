@@ -11,7 +11,26 @@ export interface Metadata {
   readonly tests: readonly TestProgram[];
   readonly dependencies?: readonly Dependency[];
   readonly runEnvironment?: Readonly<Record<string, string>>;
+  readonly workspace?: WorkspaceInfo;
 }
+
+// Present from fracht 0.6.0, in a workspace. At the top of one that is no package, it is all there is.
+export interface WorkspaceInfo {
+  readonly directory: string;
+  readonly manifest: string;
+  readonly buildDirectory: string;
+  readonly compileCommands: string;
+  readonly members: readonly WorkspaceMember[];
+}
+
+export interface WorkspaceMember {
+  readonly name: string;
+  readonly directory: string;
+}
+
+export type MetadataDocument =
+  | { readonly kind: 'package'; readonly metadata: Metadata }
+  | { readonly kind: 'workspace'; readonly frachtVersion: string; readonly workspace: WorkspaceInfo };
 
 export interface PackageInfo {
   readonly name: string;
@@ -55,9 +74,33 @@ export interface MetadataError {
 export type MetadataResult =
   { readonly ok: true; readonly metadata: Metadata } | { readonly ok: false; readonly error: MetadataError };
 
+export type MetadataDocumentResult =
+  { readonly ok: true; readonly document: MetadataDocument } | { readonly ok: false; readonly error: MetadataError };
+
+// The output of a package; the top of a workspace without a package is not one.
 export function parseMetadata(text: string): MetadataResult {
+  const parsed = parseMetadataDocument(text);
+  if (!parsed.ok) {
+    return parsed;
+  }
+  if (parsed.document.kind === 'workspace') {
+    return {
+      ok: false,
+      error: {
+        kind: 'metadata-invalid',
+        location: 'package',
+        problem: 'is missing',
+        message:
+          'the output of `fracht metadata` cannot be read: package is missing, as the directory is the top of a workspace that is no package',
+      },
+    };
+  }
+  return { ok: true, metadata: parsed.document.metadata };
+}
+
+export function parseMetadataDocument(text: string): MetadataDocumentResult {
   try {
-    return { ok: true, metadata: readMetadata(parseJson(text)) };
+    return { ok: true, document: readDocument(parseJson(text)) };
   } catch (error) {
     if (error instanceof JsonShapeError) {
       return {
@@ -74,7 +117,7 @@ export function parseMetadata(text: string): MetadataResult {
   }
 }
 
-function readMetadata(value: unknown): Metadata {
+function readDocument(value: unknown): MetadataDocument {
   const root = JsonObject.from(value, '');
   const format = root.integer('format');
   if (format !== METADATA_FORMAT) {
@@ -83,6 +126,29 @@ function readMetadata(value: unknown): Metadata {
       `is ${String(format)}, but this extension reads format ${String(METADATA_FORMAT)}; install the version of the extension that matches your fracht`,
     );
   }
+  const workspace = root.optionalObject('workspace');
+  if (workspace !== undefined && !root.has('package')) {
+    return { kind: 'workspace', frachtVersion: root.string('fracht'), workspace: readWorkspace(workspace) };
+  }
+  return { kind: 'package', metadata: readMetadata(root, format, workspace) };
+}
+
+function readWorkspace(object: JsonObject): WorkspaceInfo {
+  return {
+    directory: object.absolutePath('directory'),
+    manifest: object.absolutePath('manifest'),
+    buildDirectory: object.absolutePath('build-directory'),
+    compileCommands: object.absolutePath('compile-commands'),
+    members: object.array('members', readMember),
+  };
+}
+
+function readMember(value: unknown, location: string): WorkspaceMember {
+  const object = JsonObject.from(value, location);
+  return { name: object.string('name'), directory: object.absolutePath('directory') };
+}
+
+function readMetadata(root: JsonObject, format: number, workspaceObject: JsonObject | undefined): Metadata {
   // Absent when Fracht.lock is missing, unreadable or stale; then nothing is known about them.
   const dependencies = root.optionalArray('dependencies', readDependency);
   // Absent before fracht 0.6.0, and when there are no variables.
@@ -96,6 +162,7 @@ function readMetadata(value: unknown): Metadata {
     tests: root.array('tests', readTestProgram),
     ...(dependencies === undefined ? {} : { dependencies }),
     ...(runEnvironment === undefined ? {} : { runEnvironment }),
+    ...(workspaceObject === undefined ? {} : { workspace: readWorkspace(workspaceObject) }),
   };
 }
 

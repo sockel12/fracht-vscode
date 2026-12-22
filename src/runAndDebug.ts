@@ -139,7 +139,7 @@ export class RunAndDebug implements vscode.Disposable, vscode.DebugConfiguration
     if (program === undefined) {
       return undefined;
     }
-    const directory = await this.packages.choose();
+    const directory = await this.packages.choose('package');
     if (directory === undefined) {
       return undefined;
     }
@@ -234,7 +234,7 @@ export class RunAndDebug implements vscode.Disposable, vscode.DebugConfiguration
     if (this.ready() === undefined) {
       return false;
     }
-    const directory = await this.packages.choose();
+    const directory = await this.packages.choose('package');
     if (directory === undefined) {
       return false;
     }
@@ -304,7 +304,7 @@ export class RunAndDebug implements vscode.Disposable, vscode.DebugConfiguration
     const launch = parsed.launch;
     const directory =
       launch.package === undefined
-        ? await this.packages.choose()
+        ? await this.packages.choose('package')
         : path.resolve(folder?.uri.fsPath ?? this.packages.current ?? '', launch.package);
     if (directory === undefined) {
       return undefined;

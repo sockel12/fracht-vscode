@@ -287,6 +287,42 @@ Only googletest programs are split into tests; programs with Catch2, doctest or
 their own `main` run as one test each. **fracht: Test** still runs all tests as a
 task in the terminal.
 
+### Workspaces
+
+A `Fracht.toml` with a `[workspace]` table, the top of a fracht workspace, lists
+member packages that share one `Fracht.lock` and one `build/`. This needs fracht
+0.6.0 or newer; with an older fracht, or in a folder without such a table,
+nothing here applies and every `Fracht.toml` is a package, as before.
+
+- **Members.** The extension asks `fracht metadata` at the top for the members,
+  so globs and `exclude` count as fracht reads them, and a member may lie at any
+  depth (`libs/core`). A package that `exclude` leaves out is a package of its
+  own.
+- **A top without `[package]`** is a workspace, not a broken package: it has no
+  programs and no tests, and no message is shown for it. A top that is a package
+  is a member as well.
+- **Each member behaves as a package does**: its programs and tests are in Run and
+  Debug and in the Testing view, its tasks run in its directory, and its
+  dependency commands act on it. Paths of programs and tests come from
+  `fracht metadata`, below the top's `build/`.
+- **Commands for the whole workspace.** The top is one more entry in the package
+  picker and in the task list, such as `build (shop)`; a command there acts on
+  every member, as `fracht build` does at the top. **Add Dependency**, **Remove
+  Dependency** and **Package** act on one member, so the picker does not offer the
+  top for them. For a top that is a package too, `build`, `test` and the other
+  tasks of that directory act on the whole workspace; use a member's directory
+  to act on one member.
+- **Profile and target** are one choice for the whole workspace, as the build
+  directory is one: choosing them in a member changes them for all.
+- **One compile database.** The refresh of `compile_commands.json` runs
+  `fracht compdb --offline` once, at the top, and the file is the one in
+  `build/` at the top; a change in any member asks for that one refresh. When the
+  Microsoft C/C++ extension offers to set `C_Cpp.default.compileCommands`, it
+  names that file. clangd finds it by itself, as it lies in `build/` of a
+  directory above every member.
+- **Members change** when the top's `Fracht.toml` changes or a `Fracht.toml` is
+  created or deleted.
+
 ### Profile and target
 
 **fracht: Select Profile** (`dev` or `release`) and **fracht: Select Target** (a
