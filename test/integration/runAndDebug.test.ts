@@ -7,6 +7,7 @@ import {
   frachtApi,
   openFixture,
   root,
+  sleep,
   variablesOf,
   withGdb,
   waitFor,
@@ -56,6 +57,18 @@ async function ready(): Promise<number> {
 
 const program = (name: string): string => path.join(root(), 'build', 'dev', 'bin', name);
 const platform = process.platform === 'darwin' ? 'lldb' : 'gdb';
+
+function field(value: unknown, key: string): unknown {
+  return typeof value === 'object' && value !== null
+    ? Object.entries(value).find(([name]) => name === key)?.[1]
+    : undefined;
+}
+
+function debuggerLanguages(packageJson: unknown): unknown[] {
+  const debuggers = field(field(packageJson, 'contributes'), 'debuggers');
+  const languages = field(Array.isArray(debuggers) ? debuggers[0] : undefined, 'languages');
+  return Array.isArray(languages) ? languages : [];
+}
 
 suite('run', () => {
   suiteSetup(async function () {
@@ -281,21 +294,59 @@ suite('debug', () => {
     }
   });
 
-  test('without a configuration, it asks for the program, the last one first', async () => {
+  const f5 = (): Thenable<boolean> =>
+    vscode.debug.startDebugging(vscode.workspace.workspaceFolders?.[0], {
+      type: 'fracht',
+      request: 'launch',
+      name: 'F5',
+    });
+
+  async function stop(): Promise<void> {
+    await vscode.commands.executeCommand('workbench.action.debug.stop');
+  }
+
+  test('F5 starts the program debugged last, without a question, again and again', async () => {
     await openFixture('src/main.cpp');
+    await vscode.commands.executeCommand('fracht.debug', 'tool');
+    for (let round = 0; round < 2; round++) {
+      await stop();
+      const before = sessions().length;
+      assert.equal(await f5(), true);
+      assert.equal((await nextSession(before)).program, program('tool'));
+    }
+  });
+
+  test('the command asks, the last one first, and its choice is what F5 starts next', async () => {
+    await openFixture('src/main.cpp');
+    await vscode.commands.executeCommand('fracht.debug', 'tool');
+    await stop();
     const before = sessions().length;
     let settled = false;
-    const started = vscode.debug
-      .startDebugging(vscode.workspace.workspaceFolders?.[0], { type: 'fracht', request: 'launch', name: 'F5' })
-      .then((result) => {
-        settled = true;
-        return result;
-      });
-    await waitFor('the question answered', async () => {
-      await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
-      return settled || undefined;
-    });
-    assert.equal(await started, true);
+    const asked = Promise.resolve(vscode.commands.executeCommand('fracht.debug')).then(() => (settled = true));
+    await sleep(2000);
+    assert.equal(sessions().length, before, 'a question is open, no session started yet');
+    assert.equal(settled, false);
+    await vscode.commands.executeCommand('workbench.action.quickOpenSelectNext');
+    await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
+    await asked;
+    const chosen = await nextSession(before);
+    assert.notEqual(chosen.program, program('tool'));
+
+    await stop();
+    assert.equal(await f5(), true);
+    assert.equal((await nextSession(before + 1)).program, chosen.program);
+  });
+
+  test('F5 works with Fracht.toml as the active editor, and the debugger is registered for its language', async () => {
+    const packageJson: unknown = vscode.extensions.getExtension('sockel12.fracht')?.packageJSON;
+    const languages = debuggerLanguages(packageJson);
+    assert.ok(languages.includes('fracht-toml'));
+    await openFixture('src/main.cpp');
+    await vscode.commands.executeCommand('fracht.debug', 'tool');
+    await stop();
+    await openFixture('Fracht.toml');
+    const before = sessions().length;
+    assert.equal(await f5(), true);
     assert.equal((await nextSession(before)).program, program('tool'));
   });
 

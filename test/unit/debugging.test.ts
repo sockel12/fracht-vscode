@@ -193,6 +193,7 @@ describe('readFrachtLaunch', () => {
           name: 'Debug zip',
           program: 'zip',
           test: true,
+          ask: false,
           args: ['a'],
           cwd: '${workspaceFolder}',
           env: { A: '1' },
@@ -205,7 +206,8 @@ describe('readFrachtLaunch', () => {
   });
 
   test('an empty one, as F5 gives without launch.json', () => {
-    assert.deepEqual(readFrachtLaunch({}), { ok: true, launch: { test: false, env: {} } });
+    assert.deepEqual(readFrachtLaunch({}), { ok: true, launch: { test: false, ask: false, env: {} } });
+    assert.deepEqual(readFrachtLaunch({ ask: true }), { ok: true, launch: { test: false, ask: true, env: {} } });
   });
 
   for (const [field, value, problem] of [
