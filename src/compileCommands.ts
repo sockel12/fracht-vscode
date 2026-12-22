@@ -91,7 +91,7 @@ export class CompileCommands implements vscode.Disposable {
           this.request(directory);
         }
       } else {
-        void this.offerCpptools(directory);
+        this.offer(directory);
       }
     }
   }
@@ -125,6 +125,11 @@ export class CompileCommands implements vscode.Disposable {
   private async refresh(directory: string): Promise<void> {
     try {
       await this.refreshNow(directory);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.log.error(`The refresh of compile_commands.json in ${directory} failed: ${message}`);
+      this.failures.set(directory, message);
+      this.changed.fire();
     } finally {
       this.requested.delete(directory);
     }
@@ -146,13 +151,21 @@ export class CompileCommands implements vscode.Disposable {
     }
     if (result.kind === 'exited' && result.exitCode === 0) {
       this.failures.delete(directory);
-      void this.offerCpptools(directory);
+      this.offer(directory);
     } else {
       const firstError = output.split('\n').find((line) => line.startsWith('error:')) ?? output.split('\n')[0] ?? '';
       this.failures.set(directory, firstError.replace(/^error:\s*/, ''));
       this.log.warn(`compile_commands.json of ${directory} was not refreshed.`);
     }
     this.changed.fire();
+  }
+
+  private offer(directory: string): void {
+    this.offerCpptools(directory).catch((error: unknown) => {
+      this.log.warn(
+        `Offering to set C_Cpp.default.compileCommands failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    });
   }
 
   private async offerCpptools(directory: string): Promise<void> {
