@@ -246,4 +246,46 @@ if (process.env.FRACHT_TEST_FRACHT && process.env.FRACHT_TEST_REAL_DEBUGGERS) {
   }
 }
 
+// With FRACHT_TEST_WORKSPACES_FRACHT, the path of a real fracht 0.6.0 or newer, a run in a workspace
+// (test/fixtures/real-workspace), and with FRACHT_TEST_REAL_DEBUGGERS also a run per debugger. Not
+// part of CI or of `npm run test:integration` without the variable.
+if (process.env.FRACHT_TEST_WORKSPACES_FRACHT) {
+  const realWorkspacesPath = join(scratch, 'path-real-workspaces');
+  writeLauncherFor(realWorkspacesPath, process.env.FRACHT_TEST_WORKSPACES_FRACHT);
+  const realWorkspace = (name) => {
+    const copy = join(scratch, `${name}-workspace`);
+    cpSync(join(import.meta.dirname, 'test', 'fixtures', 'real-workspace'), copy, { recursive: true });
+    return copy;
+  };
+  const realCommon = {
+    ...common,
+    mocha: { ...common.mocha, timeout: 180_000 },
+  };
+  configurations.push({
+    ...realCommon,
+    label: 'real-workspaces',
+    files: 'out/test/real-workspaces/workspaces.test.js',
+    workspaceFolder: realWorkspace('real-workspaces'),
+    env: { ...environment('real-workspaces'), PATH: `${realWorkspacesPath}${delimiter}${process.env.PATH ?? ''}` },
+    launchArgs: profile('real-workspaces', join(profiles, 'real-workspaces-extensions')),
+  });
+  for (const name of (process.env.FRACHT_TEST_REAL_DEBUGGERS ?? '').split(',').filter((named) => named !== '')) {
+    configurations.push({
+      ...realCommon,
+      label: `real-workspaces-${name}`,
+      files: 'out/test/real-workspaces/debugging.test.js',
+      workspaceFolder: realWorkspace(`real-workspaces-${name}`),
+      env: {
+        ...environment(`real-workspaces-${name}`),
+        PATH: `${realWorkspacesPath}${delimiter}${process.env.PATH ?? ''}`,
+        FRACHT_TEST_DEBUGGER: name,
+      },
+      launchArgs: profile(
+        `real-workspaces-${name}`,
+        join(import.meta.dirname, '.vscode-test', 'debugger-extensions', name),
+      ),
+    });
+  }
+}
+
 export default defineConfig(configurations);

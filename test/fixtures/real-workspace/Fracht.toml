@@ -1,0 +1,11 @@
+[workspace]
+members = ["app", "libs/*"]
+exclude = ["libs/old"]
+
+[workspace.package]
+version = "0.1.0"
+license = "MIT"
+cxx-std = "17"
+
+[libraries]
+shared = ["core"]

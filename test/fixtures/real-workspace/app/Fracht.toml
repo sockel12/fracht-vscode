@@ -1,0 +1,14 @@
+[package]
+name = "app"
+version = { workspace = true }
+cxx-std = { workspace = true }
+license = { workspace = true }
+
+[dependencies]
+core = { path = "../libs/core" }
+
+[run.env]
+SHOP_DATA = "from-app"
+
+[dev-dependencies]
+googletest = "1"

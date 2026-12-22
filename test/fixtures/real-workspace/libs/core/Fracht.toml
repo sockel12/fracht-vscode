@@ -1,0 +1,14 @@
+[package]
+name = "core"
+version = { workspace = true }
+cxx-std = { workspace = true }
+license = { workspace = true }
+
+[dependencies]
+
+[run.env]
+SHOP_DATA = "from-core"
+CORE_ONLY = "core-value"
+
+[dev-dependencies]
+googletest = "1"
