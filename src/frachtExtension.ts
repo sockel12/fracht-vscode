@@ -100,7 +100,9 @@ export class FrachtExtension implements vscode.Disposable {
     this.updateStatusItem();
 
     const program = (): string | undefined => (this.status?.kind === 'ready' ? this.status.program : undefined);
-    this.packages = new PackageIndex(this.log, program);
+    this.packages = new PackageIndex(this.log, this.notifier, program, () =>
+      this.status?.kind === 'ready' ? this.status.version : undefined,
+    );
     const selections = new SelectionStore(workspaceState, (directory) => this.packages.selectionDirectory(directory));
     this.compileCommands = new CompileCommands(this.log, program, this.packages, selections, workspaceState);
     this.selectionStatus = new SelectionStatus(this.packages, selections, this.compileCommands);

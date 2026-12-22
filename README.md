@@ -292,7 +292,10 @@ task in the terminal.
 A `Fracht.toml` with a `[workspace]` table, the top of a fracht workspace, lists
 member packages that share one `Fracht.lock` and one `build/`. This needs fracht
 0.6.0 or newer; with an older fracht, or in a folder without such a table,
-nothing here applies and every `Fracht.toml` is a package, as before.
+nothing here applies and every `Fracht.toml` is a package, as before. With an
+older fracht, a folder that does use a workspace gets one message per session
+that says so and names the version found; the older fracht cannot read those
+manifests, so their packages show errors until you update it.
 
 - **Members.** The extension asks `fracht metadata` at the top for the members,
   so globs and `exclude` count as fracht reads them, and a member may lie at any

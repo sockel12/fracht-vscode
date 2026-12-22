@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { actsOnOneMember } from '../../src/core/frachtCommands';
+import { parseVersionOutput } from '../../src/core/version';
 import {
   compileCommandsFile,
   declaresWorkspace,
   packageLists,
   selectionDirectory,
   topAbove,
+  usesWorkspaceValue,
+  workspaceNeedsNewerFracht,
   workspaceOf,
   type Workspace,
 } from '../../src/core/workspaces';
@@ -29,6 +32,50 @@ describe('declaresWorkspace', () => {
     assert.equal(declaresWorkspace('[package]\nname = "a"\n\n  [workspace.package]\nversion = "1"\n'), true);
     assert.equal(declaresWorkspace('# [workspace]\n[package]\nname = "a"\n'), false);
     assert.equal(declaresWorkspace('[package]\nname = "workspace"\n'), false);
+  });
+});
+
+describe('usesWorkspaceValue', () => {
+  test('a key that takes its value from the top, and not a comment, a name or another value', () => {
+    assert.equal(usesWorkspaceValue('[package]\nversion = { workspace = true }\n'), true);
+    assert.equal(usesWorkspaceValue('[dependencies]\ncore = { workspace = true, features = ["a"] }\n'), true);
+    assert.equal(usesWorkspaceValue('[package]\nversion.workspace = true\n'), true);
+    assert.equal(usesWorkspaceValue('# version = { workspace = true }\n[package]\nname = "a"\n'), false);
+    assert.equal(usesWorkspaceValue('[package]\nname = "a"\nworkspace = false\n'), false);
+  });
+});
+
+describe('workspaceNeedsNewerFracht', () => {
+  const version = (text: string) => parseVersionOutput(`fracht ${text}\n`);
+  const top = '[workspace]\nmembers = ["app"]\n';
+  const member = '[package]\nname = "app"\nversion = { workspace = true }\n';
+  const plain = '[package]\nname = "app"\nversion = "0.1.0"\n';
+
+  test('a version below 0.6.0 and a workspace manifest', () => {
+    assert.equal(workspaceNeedsNewerFracht(version('0.5.0'), top), true);
+    assert.equal(workspaceNeedsNewerFracht(version('0.5.9'), member), true);
+    assert.equal(workspaceNeedsNewerFracht(version('0.4.0'), top), true);
+  });
+
+  test('exactly 0.6.0 and newer know workspaces', () => {
+    assert.equal(workspaceNeedsNewerFracht(version('0.6.0'), top), false);
+    assert.equal(workspaceNeedsNewerFracht(version('0.6.1'), top), false);
+    assert.equal(workspaceNeedsNewerFracht(version('1.0.0'), member), false);
+  });
+
+  test('a pre-release counts by its numbers', () => {
+    assert.equal(workspaceNeedsNewerFracht(version('0.6.0-rc.1'), top), false);
+    assert.equal(workspaceNeedsNewerFracht(version('0.5.0-rc.1'), top), true);
+  });
+
+  test('no known version, no hint', () => {
+    assert.equal(workspaceNeedsNewerFracht(version('not a version'), top), false);
+    assert.equal(workspaceNeedsNewerFracht(undefined, top), false);
+  });
+
+  test('a failure that is not about workspaces gets no hint', () => {
+    assert.equal(workspaceNeedsNewerFracht(version('0.5.0'), plain), false);
+    assert.equal(workspaceNeedsNewerFracht(version('0.5.0'), undefined), false);
   });
 });
 

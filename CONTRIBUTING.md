@@ -71,6 +71,17 @@ and 26.04, and on pull requests that change the trial or the debugging code. The
 known CodeLLDB crash on the variables of a googletest test counts as expected on
 Linux; the test fails once it no longer crashes.
 
+Workspaces are tested with a fake fracht 0.6.0 in `test/workspaces/`. A run against a real
+one is opt-in and is not part of CI, as no fracht 0.6.0 is released yet: set
+`FRACHT_TEST_WORKSPACES_FRACHT` to the path of a fracht 0.6.0 or newer, and
+`npm run test:real-workspaces` runs `test/real-workspaces/workspaces.test.ts` on a copy of
+`test/fixtures/real-workspace` (a workspace with a top without `[package]`, two members that
+share values and run environments with the top, a library with a program, googletest tests, and
+an excluded package). It builds, runs tests, edits sources and reads the Problems view, so it
+needs a C++ compiler and takes a few minutes. With `FRACHT_TEST_REAL_DEBUGGERS` set as for the
+debuggers above, add `-- --label real-workspaces-codelldb` (a label per debugger) to also debug
+the programs and tests of the members, and check the run environment the debugger starts them with.
+
 The Testing view is tested with fake test programs: the fake fracht's `test --no-run` writes,
 for each googletest test program, a small script (`test/fake-fracht/googletest.ts`) that lists
 and runs tests by replaying what real googletest programs printed

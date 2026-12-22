@@ -518,6 +518,7 @@
     "format:check": "prettier --check .",
     "test:unit": "tsc -p tsconfig.test.json && node --test \"out/test/unit/**/*.test.js\"",
     "test:integration": "npm run build && tsc -p tsconfig.test.json && vscode-test",
+    "test:real-workspaces": "npm run build && tsc -p tsconfig.test.json && vscode-test --label real-workspaces",
     "third-party": "node scripts/third-party.mjs",
     "third-party:check": "node scripts/third-party.mjs --check",
     "package": "vsce package --no-dependencies --skip-license --out fracht.vsix",
