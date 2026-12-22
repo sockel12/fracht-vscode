@@ -23,6 +23,7 @@ import type { UserMessage } from './core/messages';
 import { joinArguments, splitArguments } from './core/programArguments';
 import {
   executables,
+  decideProgram,
   findExecutable,
   noProgramMessage,
   nothingToDebugMessage,
@@ -115,12 +116,13 @@ export class RunAndDebug implements vscode.Disposable, vscode.DebugConfiguration
     directory: string,
     candidates: readonly Executable[],
     verb: string,
+    ask = true,
   ): Promise<Executable | undefined> {
-    const ordered = orderByLast(candidates, this.store.last(directory));
-    const [only] = ordered;
-    if (ordered.length === 1 && only !== undefined) {
-      return only;
+    const decision = decideProgram(candidates, this.store.last(directory), ask);
+    if (decision.kind === 'start') {
+      return decision.executable;
     }
+    const ordered = orderByLast(candidates, this.store.last(directory));
     const picked = await vscode.window.showQuickPick(
       ordered.map((executable) => ({
         label: executable.name,
@@ -244,7 +246,7 @@ export class RunAndDebug implements vscode.Disposable, vscode.DebugConfiguration
       request: 'launch',
       name: typeof name === 'string' ? `Debug ${name}` : 'fracht: Debug',
       package: folder === undefined ? directory : path.relative(folder.uri.fsPath, directory) || '.',
-      ...(typeof name === 'string' ? { program: name, test: test === true } : {}),
+      ...(typeof name === 'string' ? { program: name, test: test === true } : { ask: true }),
     };
     return vscode.debug.startDebugging(folder, configuration);
   }
@@ -339,7 +341,7 @@ export class RunAndDebug implements vscode.Disposable, vscode.DebugConfiguration
     }
     let executable: Executable | undefined;
     if (launch.program === undefined) {
-      executable = await this.pick(directory, candidates, 'Debug');
+      executable = await this.pick(directory, candidates, 'Debug', launch.ask);
     } else {
       const kind = launch.test ? 'test' : 'program';
       executable = findExecutable(before, kind, launch.program);

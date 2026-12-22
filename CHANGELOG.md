@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **F5** in a fracht package starts the program or test program that was debugged
+  last in it, without asking; it asks only when there is none yet or it no longer
+  exists. **fracht: Debug** still asks, the last one first, and its choice is the
+  one F5 starts next. F5 also works while `Fracht.toml` is the active editor.
+
 ## 0.2.0 - 2026-12-22
 
 - Every program the extension starts itself now gets the variables of the run

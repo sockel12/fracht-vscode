@@ -154,9 +154,14 @@ directory, with the environment of VS Code, as `fracht run` there would start it
 
 ### Debug
 
-**fracht: Debug** asks for a program or a test program of the package (the last
-one first), builds it (a test program with `fracht test --no-run --test <name>`),
-reads its path from `fracht metadata`, and starts the debugger on it: in the
+**F5** starts the program or test program that was debugged last in the package,
+without a question; it asks only when there is none yet or the last one no longer
+exists, and a package with just one program and no test program is never asked.
+**fracht: Debug** always asks for a program or a test program of the package (the
+last one first), so that you can switch; its choice is the one F5 starts from then
+on. In a workspace, each package keeps its own last one. F5 works while a C or C++
+file or `Fracht.toml` is the active editor. Either way fracht builds it (a test
+program with `fracht test --no-run --test <name>`), reads its path from `fracht metadata`, and starts the debugger on it: in the
 package directory, with the arguments of **Run with Arguments**. A failed build
 starts nothing.
 
@@ -201,10 +206,11 @@ paths and the debugger to the extension:
 }
 ```
 
-All but `type`, `request` and `name` may be left out: `program` (with
-`"test": true` a test program) is then asked for, `profile` is the selected one,
-`package` the package of the active editor. **F5** without a `launch.json` offers
-fracht among the debuggers, and then asks for the program; the Run and Debug view
+All but `type`, `request` and `name` may be left out: without `program` (with
+`"test": true` a test program) the program debugged last is started, or asked for
+if there is none, `profile` is the selected one, `package` the package of the
+active editor. **F5** without a `launch.json` offers fracht among the debuggers
+and then does the same; the Run and Debug view
 also lists a configuration per program and test program of each package.
 
 **Environment.** `fracht run` and `fracht test` give a program the variables that
