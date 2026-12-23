@@ -24,10 +24,11 @@ jobs:
       TAG: ${{ github.event.release.tag_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # No npm cache here: other runs of the repository can write a cache, and this job mints identity tokens.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-          cache: npm
+          package-manager-cache: false
       # For vsce in the version that package-lock.json pins. No install scripts in the job that can publish.
       - run: npm ci --ignore-scripts
       - name: Download the package from the release and check it

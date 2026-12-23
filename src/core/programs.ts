@@ -51,6 +51,30 @@ export function decideProgram(
   return remembered === undefined ? { kind: 'ask' } : { kind: 'start', executable: remembered };
 }
 
+// The program a start can build without reading the metadata first: the one the configuration names,
+// or, for F5, the program that was started last. A test program that was started last is not taken:
+// it may be gone, and building it would then fail instead of asking.
+export function namedExecutable(
+  launch: { readonly program?: string; readonly test: boolean; readonly ask: boolean },
+  last: string | undefined,
+): Pick<Executable, 'kind' | 'name'> | undefined {
+  if (launch.program !== undefined) {
+    return { kind: launch.test ? 'test' : 'program', name: launch.program };
+  }
+  const prefix = executableKey({ kind: 'program', name: '' });
+  return !launch.ask && last?.startsWith(prefix) === true && last.length > prefix.length
+    ? { kind: 'program', name: last.slice(prefix.length) }
+    : undefined;
+}
+
+// What a configuration that names an executable gets when the package has no such one.
+export function missingExecutableMessage(metadata: Metadata, named: Pick<Executable, 'kind' | 'name'>): string {
+  const candidates = executables(metadata, true);
+  return candidates.length === 0
+    ? nothingToDebugMessage(metadata.package.name)
+    : unknownExecutableMessage(metadata.package.name, named.kind, named.name, candidates);
+}
+
 // In fracht's words, from `fracht run` and `fracht test`.
 export function noProgramMessage(packageName: string): string {
   return `package \`${packageName}\` has no program to run: add src/main.cpp or src/bin/<name>.cpp to get one; Fracht.toml needs no change.`;

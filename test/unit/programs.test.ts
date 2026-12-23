@@ -5,6 +5,8 @@ import {
   decideProgram,
   executables,
   findExecutable,
+  missingExecutableMessage,
+  namedExecutable,
   noProgramMessage,
   orderByLast,
   readMetadataResult,
@@ -151,5 +153,35 @@ describe('readMetadataResult', () => {
       ok: false,
       message: 'In /home/you/app, the output of `fracht metadata` cannot be read: `fracht` is missing.',
     });
+  });
+});
+
+describe('namedExecutable', () => {
+  test('the program of the configuration, as a program or a test program', () => {
+    assert.deepEqual(namedExecutable({ program: 'zip', test: false, ask: false }, 'program:app'), {
+      kind: 'program',
+      name: 'zip',
+    });
+    assert.deepEqual(namedExecutable({ program: 'app', test: true, ask: true }, undefined), {
+      kind: 'test',
+      name: 'app',
+    });
+  });
+
+  test('without a name, F5 takes the program started last, and nothing else', () => {
+    assert.deepEqual(namedExecutable({ test: false, ask: false }, 'program:zip'), { kind: 'program', name: 'zip' });
+    assert.equal(namedExecutable({ test: false, ask: false }, 'test:app'), undefined);
+    assert.equal(namedExecutable({ test: false, ask: false }, 'program:'), undefined);
+    assert.equal(namedExecutable({ test: false, ask: false }, undefined), undefined);
+    assert.equal(namedExecutable({ test: false, ask: true }, 'program:zip'), undefined);
+  });
+});
+
+describe('missingExecutableMessage', () => {
+  test('names the ones the package has', () => {
+    assert.equal(
+      missingExecutableMessage(metadata(), { kind: 'program', name: 'nope' }),
+      'package `app` has no program `nope`; its programs: app, zip.',
+    );
   });
 });

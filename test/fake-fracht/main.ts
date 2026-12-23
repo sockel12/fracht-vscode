@@ -292,6 +292,11 @@ function build(cwd: string, args: readonly string[]): number {
     process.stdout.write('all tests passed\n');
     return 0;
   }
+  const wanted = command === 'test' ? optionValue(args, '--test') : undefined;
+  if (wanted !== undefined && !describe(cwd, args).tests.some((test) => test.name === wanted)) {
+    process.stderr.write(`error: no test program named \`${wanted}\` in this package\n`);
+    return 1;
+  }
   const again = existsSync(path.join(cwd, 'build', `fake-${command}-runs`));
   const fallback = { build: [again ? 'warning-again' : 'warning'], test: ['test-no-run'], tidy: ['tidy'] };
   const samples = chosenSamples(

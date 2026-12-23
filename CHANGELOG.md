@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Starting a debug session asks `fracht metadata` once instead of twice when the
+  program is known: a program named in the configuration, in a command or in the
+  Run and Debug view, or the program that F5 starts again. It is read after the
+  build, as before, so that what a Conan install adds to the run environment is
+  included. The next start reads it again, so a changed `Fracht.toml` is seen.
+  Without a program, and with a program that is gone, it is still read before
+  and after the build. A program or test program that the package does not
+  have is now reported after the build, not before, still with the names the
+  package has. With no debugger installed, nothing is asked at all.
+- A save that touches `Fracht.toml`, or a checkout that changes many files, leads
+  to one look at the packages after the changes have stopped for a quarter of a
+  second, not one per change.
+
 ## 0.3.0 - 2026-12-23
 
 - **F5** in a fracht package starts the program or test program that was debugged

@@ -198,7 +198,7 @@ suite('debug', () => {
         .slice(callsBefore)
         .filter((c) => c.args[0] !== 'compdb')
         .map((c) => c.args.join(' ')),
-      ['metadata', 'build --message-format json', 'metadata'],
+      ['build --message-format json', 'metadata'],
     );
   });
 
@@ -316,6 +316,31 @@ suite('debug', () => {
     }
   });
 
+  const metadataCalls = (since: number): number =>
+    calls()
+      .slice(since)
+      .filter((c) => c.args[0] === 'metadata').length;
+
+  test('a start reads the metadata once, F5 and the command alike, and the next start reads it again', async () => {
+    await setDebugger('codelldb');
+    await openFixture('src/main.cpp');
+    let since = calls().length;
+    assert.equal(await vscode.commands.executeCommand('fracht.debug', 'tool'), true);
+    assert.equal(metadataCalls(since), 1);
+    for (const greeting of ['one', 'two']) {
+      await stop();
+      writeFileSync(
+        path.join(root(), 'fake-fracht.json'),
+        JSON.stringify({ 'run-environment': { GREETING: greeting } }),
+      );
+      const sessionsBefore = sessions().length;
+      since = calls().length;
+      assert.equal(await f5(), true);
+      assert.equal(variablesOf(await nextSession(sessionsBefore)).GREETING, greeting);
+      assert.equal(metadataCalls(since), 1);
+    }
+  });
+
   test('the command asks, the last one first, and its choice is what F5 starts next', async () => {
     await openFixture('src/main.cpp');
     await vscode.commands.executeCommand('fracht.debug', 'tool');
@@ -378,7 +403,7 @@ suite('debug', () => {
         calls()
           .slice(callsBefore)
           .filter((c) => c.args[0] === 'metadata').length,
-        2,
+        1,
       );
     });
   }
@@ -433,6 +458,40 @@ suite('debug', () => {
       'fracht build failed, so the debugger was not started. The errors are in the Problems view and the terminal.',
     ]);
     assert.equal(sessions().length, before);
+  });
+
+  const startTest = (program: string): Thenable<boolean> =>
+    vscode.debug.startDebugging(vscode.workspace.workspaceFolders?.[0], {
+      type: 'fracht',
+      request: 'launch',
+      name: 'a test',
+      program,
+      test: true,
+    });
+
+  test('a test program the package does not have is named with the ones it has, after one build and one read', async () => {
+    const messages = await ready();
+    const since = calls().length;
+    assert.equal(await startTest('nope'), false);
+    assert.deepEqual(await messagesSince(messages), [
+      'package `hello` has no test program `nope`; its test programs: hello.',
+    ]);
+    assert.deepEqual(
+      calls()
+        .slice(since)
+        .filter((c) => c.args[0] !== 'compdb')
+        .map((c) => c.args.join(' ')),
+      ['test --no-run --message-format json --test nope', 'metadata'],
+    );
+  });
+
+  test('a test program that exists but does not build says the build failed', async () => {
+    const messages = await ready();
+    writeFileSync(path.join(root(), 'fake-fracht.json'), JSON.stringify({ test: ['template-error'] }));
+    assert.equal(await startTest('hello'), false);
+    assert.deepEqual(await messagesSince(messages), [
+      'fracht test --no-run failed, so the debugger was not started. The errors are in the Problems view and the terminal.',
+    ]);
   });
 
   test('a program for another target is not debugged', async () => {
@@ -490,7 +549,7 @@ suite('debug without a debugger', () => {
         .slice(before)
         .map((c) => c.args[0])
         .filter((command) => command !== 'compdb'),
-      ['metadata'],
+      [],
     );
   });
 });

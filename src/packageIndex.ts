@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { workspaceNeedsNewerFrachtMessage } from './core/messages';
 import { isInside, MANIFEST, packageOf, workspacePackages } from './core/packages';
+import { Debouncer } from './core/debouncer';
 import { SerialQueue } from './core/serialQueue';
 import { readMetadataDocument } from './core/programs';
 import {
@@ -21,6 +22,8 @@ import { runCommand } from './process';
 import type { Version } from './core/version';
 
 const METADATA_TIMEOUT_MILLISECONDS = 60_000;
+// A save or a checkout reports a burst of changes; one look at the packages follows when it is over.
+const SCAN_DEBOUNCE_MILLISECONDS = 250;
 
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -47,6 +50,12 @@ export class PackageIndex implements vscode.Disposable {
       `Looking for packages failed: ${describeError(error)}\nThe packages found before stay; the next change looks again.`,
     );
   });
+  private readonly scanSoon = new Debouncer<NodeJS.Timeout>(SCAN_DEBOUNCE_MILLISECONDS, () => this.scan(), {
+    set: (callback, milliseconds) => setTimeout(callback, milliseconds),
+    clear: (handle) => {
+      clearTimeout(handle);
+    },
+  });
   private scanning: Promise<void> = Promise.resolve();
   private signature = '';
 
@@ -68,31 +77,32 @@ export class PackageIndex implements vscode.Disposable {
     this.disposables.push(
       this.changed,
       this.manifestChanged,
+      this.scanSoon,
       watcher,
       folders,
       folders.onDidCreate((uri) => {
         if (existsSync(path.join(uri.fsPath, MANIFEST))) {
-          void this.scan();
+          void this.scanSoon.trigger();
         }
       }),
       folders.onDidDelete((uri) => {
         if (this.directories.some((directory) => directory === uri.fsPath || isInside(uri.fsPath, directory))) {
-          void this.scan();
+          void this.scanSoon.trigger();
         }
       }),
       watcher.onDidChange((uri) => {
         if (this.mayChangeMembers(uri.fsPath)) {
-          void this.scan();
+          void this.scanSoon.trigger();
         }
         this.manifestChanged.fire(uri);
       }),
       vscode.workspace.onDidGrantWorkspaceTrust(() => void this.scan()),
       // On macOS, a write to an existing file can arrive as a creation.
       watcher.onDidCreate((uri) => {
-        void this.scan();
+        void this.scanSoon.trigger();
         this.manifestChanged.fire(uri);
       }),
-      watcher.onDidDelete(() => void this.scan()),
+      watcher.onDidDelete(() => void this.scanSoon.trigger()),
       vscode.workspace.onDidChangeWorkspaceFolders(() => void this.scan()),
       vscode.window.onDidChangeActiveTextEditor(() => {
         this.changed.fire();
@@ -100,9 +110,11 @@ export class PackageIndex implements vscode.Disposable {
     );
   }
 
-  // Settles when the scan that was requested last has finished.
+  // Settles when the scan that was requested last has finished, also one that waits for a burst of
+  // changes to end.
   get settled(): Promise<void> {
-    return this.scanning;
+    const waiting = this.scanSoon.pending;
+    return waiting === undefined ? this.scanning : waiting.then(() => this.scanning);
   }
 
   // The directories with a package: what has programs and tests.
