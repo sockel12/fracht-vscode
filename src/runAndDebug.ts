@@ -24,6 +24,8 @@ import {
   executables,
   decideProgram,
   findExecutable,
+  missingExecutableMessage,
+  namedExecutable,
   noProgramMessage,
   nothingToDebugMessage,
   orderByLast,
@@ -331,55 +333,53 @@ export class RunAndDebug implements vscode.Disposable, vscode.DebugConfiguration
       return undefined;
     }
 
-    const before = await this.metadata(program, directory, selection);
-    if (before === undefined) {
-      return undefined;
-    }
-    const candidates = executables(before, true);
-    if (candidates.length === 0) {
-      this.notifier.show(error(nothingToDebugMessage(before.package.name)));
-      return undefined;
-    }
-    let executable: Executable | undefined;
-    if (launch.program === undefined) {
-      executable = await this.pick(directory, candidates, 'Debug', launch.ask);
-    } else {
-      const kind = launch.test ? 'test' : 'program';
-      executable = findExecutable(before, kind, launch.program);
-      if (executable === undefined) {
-        this.notifier.show(error(unknownExecutableMessage(before.package.name, kind, launch.program, candidates)));
-      }
-    }
-    if (executable === undefined) {
-      return undefined;
-    }
-    await this.store.setLast(directory, executable);
-
     const chosenDebugger = this.chooseDebugger();
     if (chosenDebugger === undefined) {
       return undefined;
     }
 
-    const several = this.packages.packages.length > 1;
-    const task =
-      executable.kind === 'program'
-        ? this.tasks.create(
-            program,
-            { command: 'build', workingDirectory: directory, packageDirectory: directory, selection },
-            several,
-          )
-        : this.tasks.createSteps(program, `build test ${executable.name}`, directory, [
-            testBuildStep(selection, executable.name),
-          ]);
-    if ((await executeAndWait(task)) !== 0) {
-      this.notifier.show(
-        error(buildFailedMessage(executable.kind === 'program' ? 'fracht build' : 'fracht test --no-run')),
-      );
-      return undefined;
+    // One `fracht metadata` for a start when the program is known without it: it is read after the
+    // build, so that what a Conan install in the build adds to the run environment is in it.
+    let metadata: Metadata | undefined;
+    let built: Executable | undefined;
+    const named = namedExecutable(launch, this.store.last(directory));
+    if (named !== undefined) {
+      if (!(await this.build(program, directory, selection, named))) {
+        return undefined;
+      }
+      metadata = await this.metadata(program, directory, selection);
+      if (metadata === undefined) {
+        return undefined;
+      }
+      built = findExecutable(metadata, named.kind, named.name);
+      if (built === undefined && launch.program !== undefined) {
+        this.notifier.show(error(missingExecutableMessage(metadata, named)));
+        return undefined;
+      }
     }
-
-    const after = await this.metadata(program, directory, selection);
-    const built = after === undefined ? undefined : findExecutable(after, executable.kind, executable.name);
+    if (built === undefined) {
+      const before = metadata ?? (await this.metadata(program, directory, selection));
+      if (before === undefined) {
+        return undefined;
+      }
+      const candidates = executables(before, true);
+      if (candidates.length === 0) {
+        this.notifier.show(error(nothingToDebugMessage(before.package.name)));
+        return undefined;
+      }
+      const executable = await this.pick(directory, candidates, 'Debug', launch.ask);
+      if (executable === undefined) {
+        return undefined;
+      }
+      await this.store.setLast(directory, executable);
+      if (!(await this.build(program, directory, selection, executable))) {
+        return undefined;
+      }
+      metadata = await this.metadata(program, directory, selection);
+      built = metadata === undefined ? undefined : findExecutable(metadata, executable.kind, executable.name);
+    } else {
+      await this.store.setLast(directory, built);
+    }
     if (built === undefined) {
       return undefined;
     }
@@ -395,7 +395,33 @@ export class RunAndDebug implements vscode.Disposable, vscode.DebugConfiguration
       this.platform,
     );
     this.log.info(`Debugging with ${DEBUGGER_INFO[chosenDebugger].title}: ${JSON.stringify(resolved)}`);
-    return { ...resolved, ...this.environments.reserve(after?.runEnvironment) };
+    return { ...resolved, ...this.environments.reserve(metadata?.runEnvironment) };
+  }
+
+  private async build(
+    program: string,
+    directory: string,
+    selection: Selection,
+    executable: Pick<Executable, 'kind' | 'name'>,
+  ): Promise<boolean> {
+    const several = this.packages.packages.length > 1;
+    const task =
+      executable.kind === 'program'
+        ? this.tasks.create(
+            program,
+            { command: 'build', workingDirectory: directory, packageDirectory: directory, selection },
+            several,
+          )
+        : this.tasks.createSteps(program, `build test ${executable.name}`, directory, [
+            testBuildStep(selection, executable.name),
+          ]);
+    if ((await executeAndWait(task)) === 0) {
+      return true;
+    }
+    this.notifier.show(
+      error(buildFailedMessage(executable.kind === 'program' ? 'fracht build' : 'fracht test --no-run')),
+    );
+    return false;
   }
 
   private chooseDebugger(): Debugger | undefined {
