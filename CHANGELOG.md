@@ -8,9 +8,9 @@
   build, as before, so that what a Conan install adds to the run environment is
   included. The next start reads it again, so a changed `Fracht.toml` is seen.
   Without a program, and with a program that is gone, it is still read before
-  and after the build. A program that the package does not have is now found
-  after the build, not before; a test program that does not exist is reported
-  as a failed build of it. With no debugger installed, nothing is asked at all.
+  and after the build. A program or test program that the package does not
+  have is now reported after the build, not before, still with the names the
+  package has. With no debugger installed, nothing is asked at all.
 - A save that touches `Fracht.toml`, or a checkout that changes many files, leads
   to one look at the packages after the changes have stopped for a quarter of a
   second, not one per change.
