@@ -101,7 +101,12 @@ export class RunAndDebug implements vscode.Disposable, vscode.DebugConfiguration
     return program;
   }
 
-  private async metadata(program: string, directory: string, selection: Selection): Promise<Metadata | undefined> {
+  private async metadata(
+    program: string,
+    directory: string,
+    selection: Selection,
+    report = true,
+  ): Promise<Metadata | undefined> {
     const command = { program, args: metadataArgs(selection) };
     const result = await runCommand(command, METADATA_TIMEOUT_MILLISECONDS, directory);
     const outcome = readMetadataResult(directory, result);
@@ -109,7 +114,9 @@ export class RunAndDebug implements vscode.Disposable, vscode.DebugConfiguration
       if (result.kind === 'exited' && result.stderr.trim() !== '') {
         this.log.error(`fracht metadata in ${directory}:\n${result.stderr.trim()}`);
       }
-      this.notifier.show(error(outcome.message, ['show-output']));
+      if (report) {
+        this.notifier.show(error(outcome.message, ['show-output']));
+      }
       return undefined;
     }
     return outcome.metadata;
@@ -345,6 +352,13 @@ export class RunAndDebug implements vscode.Disposable, vscode.DebugConfiguration
     const named = namedExecutable(launch, this.store.last(directory));
     if (named !== undefined) {
       if (!(await this.build(program, directory, selection, named))) {
+        // A name the package does not have fails the build of a test program; say that instead.
+        const failed = await this.metadata(program, directory, selection, false);
+        if (failed !== undefined && findExecutable(failed, named.kind, named.name) === undefined) {
+          this.notifier.show(error(missingExecutableMessage(failed, named)));
+        } else {
+          this.buildFailed(named);
+        }
         return undefined;
       }
       metadata = await this.metadata(program, directory, selection);
@@ -373,6 +387,7 @@ export class RunAndDebug implements vscode.Disposable, vscode.DebugConfiguration
       }
       await this.store.setLast(directory, executable);
       if (!(await this.build(program, directory, selection, executable))) {
+        this.buildFailed(executable);
         return undefined;
       }
       metadata = await this.metadata(program, directory, selection);
@@ -415,13 +430,13 @@ export class RunAndDebug implements vscode.Disposable, vscode.DebugConfiguration
         : this.tasks.createSteps(program, `build test ${executable.name}`, directory, [
             testBuildStep(selection, executable.name),
           ]);
-    if ((await executeAndWait(task)) === 0) {
-      return true;
-    }
+    return (await executeAndWait(task)) === 0;
+  }
+
+  private buildFailed(executable: Pick<Executable, 'kind'>): void {
     this.notifier.show(
       error(buildFailedMessage(executable.kind === 'program' ? 'fracht build' : 'fracht test --no-run')),
     );
-    return false;
   }
 
   private chooseDebugger(): Debugger | undefined {
