@@ -111,4 +111,26 @@ suite('a workspace of fracht 0.6.0 with a top that is no package', () => {
     }
     await waitForSnapshot(api, 'the members again', (s) => s.workspaces[0]?.members.join() === 'app,core');
   });
+
+  test('a burst of changes of the top manifest leads to one look at the workspace', async () => {
+    const api = await frachtApi();
+    const manifest = dir('Fracht.toml');
+    const original = readFileSync(manifest, 'utf8');
+    await sleep(1500);
+    const before = calls().length;
+    try {
+      for (let write = 1; write <= 8; write++) {
+        writeFileSync(manifest, `${original}# ${String(write)}\n`);
+        await sleep(20);
+      }
+      await sleep(1500);
+      const looks = calls()
+        .slice(before)
+        .filter((call) => call.args[0] === 'metadata' && call.cwd === root());
+      assert.equal(looks.length, 1, JSON.stringify(looks));
+    } finally {
+      writeFileSync(manifest, original);
+    }
+    await waitForSnapshot(api, 'the members again', (s) => s.workspaces[0]?.members.join() === 'app,core');
+  });
 });
