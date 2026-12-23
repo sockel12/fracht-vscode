@@ -1,7 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 - 2026-12-23
 
+- **F5** in a fracht package starts the program or test program that was debugged
+  last in it, without asking; it asks only when there is none yet or it no longer
+  exists. **fracht: Debug** still asks, the last one first, and its choice is the
+  one F5 starts next. F5 also works while `Fracht.toml` is the active editor.
 - The values of fracht's run environment (the `[run.env]` of a package and its
   dependencies, and Conan's environment) reach a debugged program exactly as
   `fracht run` gives them. VS Code no longer replaces `${...}` in them, so a
@@ -15,11 +19,6 @@
 - The README says that, in a trusted folder, the background refresh of compile
   commands runs the `[[generate]]` steps and, with fracht 0.6.1 or newer, builds
   the programs of `[build-dependencies]`.
-
-- **F5** in a fracht package starts the program or test program that was debugged
-  last in it, without asking; it asks only when there is none yet or it no longer
-  exists. **fracht: Debug** still asks, the last one first, and its choice is the
-  one F5 starts next. F5 also works while `Fracht.toml` is the active editor.
 
 ## 0.2.0 - 2026-12-22
 
