@@ -460,6 +460,40 @@ suite('debug', () => {
     assert.equal(sessions().length, before);
   });
 
+  const startTest = (program: string): Thenable<boolean> =>
+    vscode.debug.startDebugging(vscode.workspace.workspaceFolders?.[0], {
+      type: 'fracht',
+      request: 'launch',
+      name: 'a test',
+      program,
+      test: true,
+    });
+
+  test('a test program the package does not have is named with the ones it has, after one build and one read', async () => {
+    const messages = await ready();
+    const since = calls().length;
+    assert.equal(await startTest('nope'), false);
+    assert.deepEqual(await messagesSince(messages), [
+      'package `hello` has no test program `nope`; its test programs: hello.',
+    ]);
+    assert.deepEqual(
+      calls()
+        .slice(since)
+        .filter((c) => c.args[0] !== 'compdb')
+        .map((c) => c.args.join(' ')),
+      ['test --no-run --message-format json --test nope', 'metadata'],
+    );
+  });
+
+  test('a test program that exists but does not build says the build failed', async () => {
+    const messages = await ready();
+    writeFileSync(path.join(root(), 'fake-fracht.json'), JSON.stringify({ test: ['template-error'] }));
+    assert.equal(await startTest('hello'), false);
+    assert.deepEqual(await messagesSince(messages), [
+      'fracht test --no-run failed, so the debugger was not started. The errors are in the Problems view and the terminal.',
+    ]);
+  });
+
   test('a program for another target is not debugged', async () => {
     const messages = await ready();
     await openFixture('src/main.cpp');
